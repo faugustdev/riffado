@@ -3,7 +3,11 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { apiCredentials } from "@/db/schema";
 import { listUserProviders } from "@/lib/ai/list-providers";
-import { supportsEnhancement } from "@/lib/ai/provider-presets";
+import {
+    isValidTranscriptionStyle,
+    supportsEnhancement,
+    TRANSCRIPTION_STYLES,
+} from "@/lib/ai/provider-presets";
 import { setDefaultTranscriptionProvider } from "@/lib/ai/set-default-transcription";
 import { validateAiBaseUrl } from "@/lib/ai/validate-base-url";
 import { requireApiSession } from "@/lib/auth-server";
@@ -31,6 +35,9 @@ export const POST = apiHandler(async (request: Request) => {
         apiKey,
         baseUrl,
         defaultModel,
+        transcriptionStyle,
+        transcriptionModel,
+        enhancementModel,
         isDefaultTranscription,
         isDefaultEnhancement,
     } = await request.json();
@@ -40,6 +47,20 @@ export const POST = apiHandler(async (request: Request) => {
             ErrorCode.MISSING_REQUIRED_FIELD,
             "Provider and API key are required",
             400,
+        );
+    }
+
+    if (
+        transcriptionStyle !== undefined &&
+        transcriptionStyle !== null &&
+        transcriptionStyle !== "" &&
+        !isValidTranscriptionStyle(transcriptionStyle)
+    ) {
+        throw new AppError(
+            ErrorCode.INVALID_INPUT,
+            `Invalid transcription style. Expected one of: ${TRANSCRIPTION_STYLES.join(", ")}`,
+            400,
+            { field: "transcriptionStyle" },
         );
     }
 
@@ -107,6 +128,22 @@ export const POST = apiHandler(async (request: Request) => {
                 );
         }
 
+        const effectiveTranscriptionModel =
+            (typeof transcriptionModel === "string"
+                ? transcriptionModel.trim()
+                : "") ||
+            (typeof defaultModel === "string" ? defaultModel.trim() : "") ||
+            null;
+        const effectiveEnhancementModel =
+            (typeof enhancementModel === "string"
+                ? enhancementModel.trim()
+                : "") || null;
+        const effectiveTranscriptionStyle = isValidTranscriptionStyle(
+            transcriptionStyle,
+        )
+            ? transcriptionStyle
+            : null;
+
         // Insert new provider
         return await tx
             .insert(apiCredentials)
@@ -115,7 +152,10 @@ export const POST = apiHandler(async (request: Request) => {
                 provider,
                 apiKey: encryptedKey,
                 baseUrl: baseUrl || null,
-                defaultModel: defaultModel || null,
+                defaultModel: effectiveTranscriptionModel,
+                transcriptionStyle: effectiveTranscriptionStyle,
+                transcriptionModel: effectiveTranscriptionModel,
+                enhancementModel: effectiveEnhancementModel,
                 isDefaultTranscription: isDefaultTranscription || false,
                 isDefaultEnhancement: isDefaultEnhancement || false,
             })
@@ -124,6 +164,9 @@ export const POST = apiHandler(async (request: Request) => {
                 provider: apiCredentials.provider,
                 baseUrl: apiCredentials.baseUrl,
                 defaultModel: apiCredentials.defaultModel,
+                transcriptionStyle: apiCredentials.transcriptionStyle,
+                transcriptionModel: apiCredentials.transcriptionModel,
+                enhancementModel: apiCredentials.enhancementModel,
                 isDefaultTranscription: apiCredentials.isDefaultTranscription,
                 isDefaultEnhancement: apiCredentials.isDefaultEnhancement,
             });

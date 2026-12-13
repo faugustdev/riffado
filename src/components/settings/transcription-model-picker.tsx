@@ -48,6 +48,8 @@ interface Props {
     disabled?: boolean;
     /** An error from saving that belongs to the model. */
     error?: string | null;
+    /** Override the field label (defaults to "Model"). */
+    label?: string;
 }
 
 export function TranscriptionModelPicker({
@@ -58,6 +60,7 @@ export function TranscriptionModelPicker({
     onChange,
     disabled,
     error,
+    label = "Model",
 }: Props) {
     const fieldId = useId();
     // Live fetch for `fetchAudioModels: true` presets.
@@ -187,7 +190,7 @@ export function TranscriptionModelPicker({
     const fieldError = error || audioModelsError || undefined;
 
     return (
-        <Field label="Model" id={fieldId} error={fieldError} hint={hint}>
+        <Field label={label} id={fieldId} error={fieldError} hint={hint}>
             {hasOptions && !useCustom ? (
                 <Select
                     value={value || undefined}

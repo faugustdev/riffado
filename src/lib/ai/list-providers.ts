@@ -12,6 +12,9 @@ export interface ProviderListItem {
     provider: string;
     baseUrl: string | null;
     defaultModel: string | null;
+    transcriptionStyle?: string | null;
+    transcriptionModel?: string | null;
+    enhancementModel?: string | null;
     isDefaultTranscription: boolean;
     isDefaultEnhancement: boolean;
     createdAt: Date;
@@ -52,6 +55,9 @@ export async function listUserProviders(
             provider: apiCredentials.provider,
             baseUrl: apiCredentials.baseUrl,
             defaultModel: apiCredentials.defaultModel,
+            transcriptionStyle: apiCredentials.transcriptionStyle,
+            transcriptionModel: apiCredentials.transcriptionModel,
+            enhancementModel: apiCredentials.enhancementModel,
             isDefaultEnhancement: apiCredentials.isDefaultEnhancement,
             legacyDefault: apiCredentials.isDefaultTranscription,
             createdAt: apiCredentials.createdAt,

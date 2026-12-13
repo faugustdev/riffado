@@ -25,6 +25,9 @@ export interface Provider {
     provider: string;
     baseUrl: string | null;
     defaultModel: string | null;
+    transcriptionStyle?: string | null;
+    transcriptionModel?: string | null;
+    enhancementModel?: string | null;
     isDefaultTranscription: boolean;
     isDefaultEnhancement: boolean;
     createdAt: Date;

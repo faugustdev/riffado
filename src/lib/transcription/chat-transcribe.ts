@@ -1,7 +1,11 @@
 import type { OpenAI } from "openai";
+import { stripReasoningTags } from "@/lib/ai/provider-presets";
 import { sniffAudio } from "@/lib/audio/sniff";
 import { env } from "@/lib/env";
-import { transcodeToMp3 } from "@/lib/transcription/ffmpeg";
+import { splitAudioSegments, transcodeToMp3 } from "@/lib/transcription/ffmpeg";
+
+const CHAT_CHUNK_BYTE_THRESHOLD = 6 * 1024 * 1024;
+const DEFAULT_CHAT_CHUNK_BITRATE_KBPS = 48;
 
 export interface ChatTranscribeArgs {
     client: OpenAI;
@@ -9,6 +13,10 @@ export interface ChatTranscribeArgs {
     audioBuffer: Buffer;
     contentType: string;
     language?: string;
+    maxChunkSeconds?: number;
+    chunkBitrateKbps?: number;
+    durationMs?: number;
+    useAudioDataUrl?: boolean;
 }
 
 export interface ChatTranscribeResult {
@@ -69,37 +77,39 @@ async function ensureChatCompatibleAudio(
     }
 }
 
-export async function chatTranscribe({
-    client,
-    model,
-    audioBuffer,
-    contentType,
-    language,
-}: ChatTranscribeArgs): Promise<ChatTranscribeResult> {
-    const sniffed = sniffAudio(audioBuffer);
-    const effectiveType =
-        sniffed.container === "unknown" ? contentType : sniffed.contentType;
-    const { buffer, format } = await ensureChatCompatibleAudio(
-        audioBuffer,
-        effectiveType,
+function encodeAudioInput(
+    buffer: Buffer,
+    format: "mp3" | "wav",
+    useAudioDataUrl: boolean,
+): string {
+    const base64 = buffer.toString("base64");
+    return useAudioDataUrl ? `data:audio/${format};base64,${base64}` : base64;
+}
+
+async function transcribeChatChunk(args: {
+    client: OpenAI;
+    model: string;
+    buffer: Buffer;
+    format: "mp3" | "wav";
+    prompt: string;
+    useAudioDataUrl: boolean;
+}): Promise<string> {
+    const data = encodeAudioInput(
+        args.buffer,
+        args.format,
+        args.useAudioDataUrl,
     );
-    const data = buffer.toString("base64");
-
-    const prompt = language
-        ? `${TRANSCRIBE_INSTRUCTION} The audio language is ${language}.`
-        : TRANSCRIBE_INSTRUCTION;
-
-    const response = await client.chat.completions.create(
+    const response = await args.client.chat.completions.create(
         {
-            model,
+            model: args.model,
             messages: [
                 {
                     role: "user",
                     content: [
-                        { type: "text", text: prompt },
+                        { type: "text", text: args.prompt },
                         {
                             type: "input_audio",
-                            input_audio: { data, format },
+                            input_audio: { data, format: args.format },
                         } as unknown as {
                             type: "text";
                             text: string;
@@ -111,15 +121,82 @@ export async function chatTranscribe({
         { timeout: env.WHISPER_REQUEST_TIMEOUT_MS },
     );
 
-    const text = response.choices?.[0]?.message?.content;
-    if (typeof text !== "string" || text.trim() === "") {
+    const raw = response.choices?.[0]?.message?.content;
+    const cleaned = typeof raw === "string" ? stripReasoningTags(raw) : "";
+    if (!cleaned) {
         throw new Error(
             "Transcription provider returned an empty response. The model may not support audio input — pick an audio-capable model.",
         );
     }
+    return cleaned;
+}
+
+export async function chatTranscribe({
+    client,
+    model,
+    audioBuffer,
+    contentType,
+    language,
+    maxChunkSeconds,
+    chunkBitrateKbps,
+    durationMs,
+    useAudioDataUrl = false,
+}: ChatTranscribeArgs): Promise<ChatTranscribeResult> {
+    const prompt = language
+        ? `${TRANSCRIBE_INSTRUCTION} The audio language is ${language}.`
+        : TRANSCRIBE_INSTRUCTION;
+
+    const shouldChunk =
+        maxChunkSeconds !== undefined &&
+        maxChunkSeconds > 0 &&
+        (!durationMs ||
+            durationMs <= 0 ||
+            durationMs > maxChunkSeconds * 1000 ||
+            audioBuffer.length > CHAT_CHUNK_BYTE_THRESHOLD);
+
+    if (shouldChunk) {
+        const segments = await splitAudioSegments(audioBuffer, {
+            segmentSeconds: maxChunkSeconds,
+            bitrateKbps: chunkBitrateKbps ?? DEFAULT_CHAT_CHUNK_BITRATE_KBPS,
+        });
+        const texts: string[] = [];
+        for (const segment of segments) {
+            const text = await transcribeChatChunk({
+                client,
+                model,
+                buffer: segment.buffer,
+                format: "mp3",
+                prompt,
+                useAudioDataUrl,
+            });
+            if (text) texts.push(text);
+        }
+        const joiner = maxChunkSeconds <= 60 ? " " : "\n\n";
+        return {
+            text: texts.join(joiner),
+            detectedLanguage: language ?? null,
+        };
+    }
+
+    const sniffed = sniffAudio(audioBuffer);
+    const effectiveType =
+        sniffed.container === "unknown" ? contentType : sniffed.contentType;
+    const { buffer, format } = await ensureChatCompatibleAudio(
+        audioBuffer,
+        effectiveType,
+    );
+
+    const text = await transcribeChatChunk({
+        client,
+        model,
+        buffer,
+        format,
+        prompt,
+        useAudioDataUrl,
+    });
 
     return {
-        text: text.trim(),
+        text,
         detectedLanguage: language ?? null,
     };
 }

@@ -12,8 +12,10 @@ import {
 } from "@/components/settings/form-controls";
 import {
     AddressRow,
+    EnhancementModelPicker,
     providerRemovalCopy,
     summariesProviderId,
+    TranscriptionStyleSelect,
     UseItForRows,
     WhatGetsSentNote,
 } from "@/components/settings/provider-form";
@@ -24,8 +26,10 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, FieldInput } from "@/components/ui/field";
 import {
     findPreset,
+    getTranscriptionStyle,
     isLocalPreset,
     supportsEnhancement,
+    type TranscriptionStyle,
 } from "@/lib/ai/provider-presets";
 import { getApiErrorMessage, parseApiError } from "@/lib/api-errors";
 import { toast } from "@/lib/toast";
@@ -37,6 +41,9 @@ type EditableProvider = Pick<
     | "provider"
     | "baseUrl"
     | "defaultModel"
+    | "transcriptionStyle"
+    | "transcriptionModel"
+    | "enhancementModel"
     | "isDefaultTranscription"
     | "isDefaultEnhancement"
 >;
@@ -59,6 +66,7 @@ interface EditProviderDialogProps {
 interface FormErrors {
     apiKey?: string;
     baseUrl?: string;
+    transcriptionStyle?: string;
     form?: string;
 }
 
@@ -91,7 +99,10 @@ export function EditProviderDialog({
     const [replacingKey, setReplacingKey] = useState(false);
     const [apiKey, setApiKey] = useState("");
     const [baseUrl, setBaseUrl] = useState("");
+    const [transcriptionStyle, setTranscriptionStyle] =
+        useState<TranscriptionStyle>("whisper");
     const [model, setModel] = useState("");
+    const [enhancementModel, setEnhancementModel] = useState("");
     const [useTranscription, setUseTranscription] = useState(false);
     const [useSummaries, setUseSummaries] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
@@ -110,7 +121,14 @@ export function EditProviderDialog({
         setReplacingKey(false);
         setApiKey("");
         setBaseUrl(provider.baseUrl ?? "");
-        setModel(provider.defaultModel ?? "");
+        setTranscriptionStyle(
+            getTranscriptionStyle(
+                provider.provider,
+                provider.transcriptionStyle,
+            ),
+        );
+        setModel(provider.transcriptionModel ?? provider.defaultModel ?? "");
+        setEnhancementModel(provider.enhancementModel ?? "");
         setUseTranscription(provider.isDefaultTranscription);
         setUseSummaries(
             supportsEnhancement(provider.provider) &&
@@ -133,6 +151,10 @@ export function EditProviderDialog({
         setSaving(true);
         setErrors({});
         try {
+            const trimmedModel = model.trim() || null;
+            const trimmedEnhancementModel = supportsEnhancement(name)
+                ? enhancementModel.trim() || null
+                : null;
             const response = await fetch(
                 `/api/settings/ai/providers/${provider.id}`,
                 {
@@ -140,7 +162,10 @@ export function EditProviderDialog({
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                         baseUrl: baseUrl.trim() || null,
-                        defaultModel: model.trim() || null,
+                        defaultModel: trimmedModel,
+                        transcriptionStyle,
+                        transcriptionModel: trimmedModel,
+                        enhancementModel: trimmedEnhancementModel,
                         isDefaultTranscription: useTranscription,
                         isDefaultEnhancement:
                             useSummaries && supportsEnhancement(name),
@@ -154,6 +179,8 @@ export function EditProviderDialog({
                 const body = await parseApiError(response);
                 if (body.details?.field === "baseUrl") {
                     setErrors({ baseUrl: body.error });
+                } else if (body.details?.field === "transcriptionStyle") {
+                    setErrors({ transcriptionStyle: body.error });
                 } else {
                     setErrors({
                         form: body.error || "Couldn't save the changes",
@@ -304,6 +331,19 @@ export function EditProviderDialog({
                         disabled={saving}
                     />
 
+                    <TranscriptionStyleSelect
+                        value={transcriptionStyle}
+                        onChange={(next) => {
+                            setTranscriptionStyle(next);
+                            setErrors((c) => ({
+                                ...c,
+                                transcriptionStyle: undefined,
+                            }));
+                        }}
+                        disabled={saving}
+                        error={errors.transcriptionStyle}
+                    />
+
                     <TranscriptionModelPicker
                         preset={findPreset(name)}
                         apiKey={apiKey}
@@ -311,7 +351,21 @@ export function EditProviderDialog({
                         value={model}
                         onChange={setModel}
                         disabled={saving}
+                        label={
+                            supportsEnhancement(name)
+                                ? "Transcription model"
+                                : "Model"
+                        }
                     />
+
+                    {supportsEnhancement(name) && (
+                        <EnhancementModelPicker
+                            preset={findPreset(name)}
+                            value={enhancementModel}
+                            onChange={setEnhancementModel}
+                            disabled={saving}
+                        />
+                    )}
 
                     <UseItForRows
                         providerName={name}

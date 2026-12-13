@@ -9,7 +9,12 @@ import {
     userSettings,
 } from "@/db/schema";
 import { generateTitleFromTranscription } from "@/lib/ai/generate-title";
-import { findPreset, getTranscriptionStyle } from "@/lib/ai/provider-presets";
+import {
+    getTranscriptionStyle,
+    resolveChunkConfig,
+    resolveTranscriptionModel,
+    shouldUseAudioDataUrl,
+} from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptText, encryptText } from "@/lib/encryption/fields";
 import { isHostedLockedOut } from "@/lib/entitlements";
@@ -43,12 +48,14 @@ import {
     classifyTranscribeError,
     type TranscribeFailureKind,
 } from "@/lib/transcription/failure-kind";
+import { splitAudioSegments } from "@/lib/transcription/ffmpeg";
 import {
     buildTranscriptionParams,
     getResponseFormat,
     parseTranscriptionResponse,
 } from "@/lib/transcription/format";
 import { geminiTranscribe } from "@/lib/transcription/gemini-transcribe";
+import { minimaxTranscribe } from "@/lib/transcription/minimax-transcribe";
 import { createTranscriptionClient } from "@/lib/transcription/openai-client";
 import { transcribeOpenAIDiarized } from "@/lib/transcription/openai-diarized-transcribe";
 import { upsertTranscription } from "@/lib/transcription/persist";
@@ -446,15 +453,14 @@ async function transcribeRecordingInner(
         } else if (credentials) {
             const apiKey = decrypt(credentials.apiKey);
 
-            // Route based on the provider's transcription style:
-            // - "gemini": Google Gemini native generateContent API (inlineData)
-            // - "elevenlabs": ElevenLabs Scribe /v1/speech-to-text (xi-api-key,
-            //   diarized words[] response)
-            // - "chat": OpenAI-compatible chat completions with input_audio
-            //   (OpenRouter today; #122 -- /v1/audio/transcriptions 404s there)
-            // - "whisper": OpenAI-compatible /v1/audio/transcriptions
             const transcriptionStyle = getTranscriptionStyle(
                 credentials.provider,
+                credentials.transcriptionStyle,
+            );
+            const chunkConfig = resolveChunkConfig(
+                credentials.provider,
+                credentials.baseUrl,
+                transcriptionStyle,
             );
 
             if (
@@ -466,11 +472,7 @@ async function transcribeRecordingInner(
 
             const storage = await createUserStorageProvider(userId);
             const decryptedFilename = decryptText(recording.filename);
-            const model =
-                opts.model ||
-                credentials.defaultModel ||
-                findPreset(credentials.provider)?.defaultModel ||
-                "whisper-1";
+            const model = resolveTranscriptionModel(credentials, opts.model);
             persistProvider = credentials.provider;
             persistModel = model;
 
@@ -531,6 +533,20 @@ async function transcribeRecordingInner(
                     });
                     transcriptionText = result.text;
                     detectedLanguage = result.detectedLanguage;
+                } else if (transcriptionStyle === "minimax") {
+                    const result = await minimaxTranscribe({
+                        apiKey,
+                        model,
+                        audioBuffer,
+                        filename: decryptedFilename,
+                        baseUrl: credentials.baseUrl,
+                        language: defaultLanguage,
+                        maxChunkSeconds: chunkConfig.maxChunkSeconds,
+                        bitrateKbps: chunkConfig.chunkBitrateKbps,
+                        timeoutMs: env.WHISPER_REQUEST_TIMEOUT_MS,
+                    });
+                    transcriptionText = result.text;
+                    detectedLanguage = result.detectedLanguage;
                 } else {
                     const openai = createTranscriptionClient({
                         apiKey,
@@ -545,6 +561,13 @@ async function transcribeRecordingInner(
                             audioBuffer,
                             contentType,
                             language: defaultLanguage,
+                            maxChunkSeconds: chunkConfig.maxChunkSeconds,
+                            chunkBitrateKbps: chunkConfig.chunkBitrateKbps,
+                            durationMs: recording.duration,
+                            useAudioDataUrl: shouldUseAudioDataUrl(
+                                credentials.provider,
+                                credentials.baseUrl,
+                            ),
                         });
                         transcriptionText = result.text;
                         detectedLanguage = result.detectedLanguage;
@@ -563,6 +586,70 @@ async function transcribeRecordingInner(
                             });
                             transcriptionText = parsed.text;
                             detectedLanguage = parsed.detectedLanguage;
+                        } else if (chunkConfig.maxChunkSeconds) {
+                            const segments = await splitAudioSegments(
+                                audioBuffer,
+                                {
+                                    segmentSeconds: chunkConfig.maxChunkSeconds,
+                                    bitrateKbps:
+                                        chunkConfig.chunkBitrateKbps ?? 64,
+                                },
+                            );
+                            const stem =
+                                decryptedFilename.replace(/\.[^.]+$/, "") ||
+                                "audio";
+                            const chunkTexts: string[] = [];
+                            let chunkDetectedLang: string | null = null;
+
+                            for (const seg of segments) {
+                                const view = new Uint8Array(
+                                    seg.buffer.buffer as ArrayBuffer,
+                                    seg.buffer.byteOffset,
+                                    seg.buffer.byteLength,
+                                );
+                                const suffix =
+                                    seg.count > 1
+                                        ? `-part-${seg.index + 1}`
+                                        : "";
+                                const segFile = new File(
+                                    [view],
+                                    `${stem}${suffix}.${seg.extension}`,
+                                    { type: seg.contentType },
+                                );
+                                const transcription =
+                                    await openai.audio.transcriptions.create(
+                                        buildTranscriptionParams({
+                                            file: segFile,
+                                            model,
+                                            responseFormat,
+                                            language: defaultLanguage,
+                                        }),
+                                        {
+                                            timeout:
+                                                env.WHISPER_REQUEST_TIMEOUT_MS,
+                                        },
+                                    );
+                                const parsed = parseTranscriptionResponse(
+                                    transcription,
+                                    responseFormat,
+                                );
+                                if (parsed.text.trim()) {
+                                    chunkTexts.push(parsed.text.trim());
+                                }
+                                if (
+                                    !chunkDetectedLang &&
+                                    parsed.detectedLanguage
+                                ) {
+                                    chunkDetectedLang = parsed.detectedLanguage;
+                                }
+                            }
+                            const joiner =
+                                chunkConfig.maxChunkSeconds <= 60
+                                    ? " "
+                                    : "\n\n";
+                            transcriptionText = chunkTexts.join(joiner);
+                            detectedLanguage =
+                                chunkDetectedLang ?? defaultLanguage ?? null;
                         } else {
                             const compressed = await maybeCompressForWhisper(
                                 audioBuffer,

@@ -2,7 +2,11 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { apiCredentials, userSettings } from "@/db/schema";
-import { supportsEnhancement } from "@/lib/ai/provider-presets";
+import {
+    isValidTranscriptionStyle,
+    supportsEnhancement,
+    TRANSCRIPTION_STYLES,
+} from "@/lib/ai/provider-presets";
 import { setDefaultTranscriptionProvider } from "@/lib/ai/set-default-transcription";
 import { validateAiBaseUrl } from "@/lib/ai/validate-base-url";
 import { requireApiSession } from "@/lib/auth-server";
@@ -22,9 +26,26 @@ export const PUT = apiHandler<IdContext>(async (request, context) => {
         apiKey,
         baseUrl,
         defaultModel,
+        transcriptionStyle,
+        transcriptionModel,
+        enhancementModel,
         isDefaultTranscription,
         isDefaultEnhancement,
     } = await request.json();
+
+    if (
+        transcriptionStyle !== undefined &&
+        transcriptionStyle !== null &&
+        transcriptionStyle !== "" &&
+        !isValidTranscriptionStyle(transcriptionStyle)
+    ) {
+        throw new AppError(
+            ErrorCode.INVALID_INPUT,
+            `Invalid transcription style. Expected one of: ${TRANSCRIPTION_STYLES.join(", ")}`,
+            400,
+            { field: "transcriptionStyle" },
+        );
+    }
 
     // Verify ownership
     const [existing] = await db
@@ -103,17 +124,48 @@ export const PUT = apiHandler<IdContext>(async (request, context) => {
                 );
         }
 
+        const effectiveTranscriptionModel =
+            transcriptionModel !== undefined
+                ? (typeof transcriptionModel === "string"
+                      ? transcriptionModel.trim()
+                      : "") || null
+                : defaultModel !== undefined
+                  ? (typeof defaultModel === "string"
+                        ? defaultModel.trim()
+                        : "") || null
+                  : (existing.transcriptionModel ?? existing.defaultModel);
+
+        const effectiveEnhancementModel =
+            enhancementModel !== undefined
+                ? (typeof enhancementModel === "string"
+                      ? enhancementModel.trim()
+                      : "") || null
+                : existing.enhancementModel;
+
+        const effectiveTranscriptionStyle =
+            transcriptionStyle !== undefined
+                ? isValidTranscriptionStyle(transcriptionStyle)
+                    ? transcriptionStyle
+                    : null
+                : existing.transcriptionStyle;
+
         // Build update object
         const updateData: {
             baseUrl: string | null;
             defaultModel: string | null;
+            transcriptionStyle: string | null;
+            transcriptionModel: string | null;
+            enhancementModel: string | null;
             isDefaultTranscription: boolean;
             isDefaultEnhancement: boolean;
             updatedAt: Date;
             apiKey?: string;
         } = {
             baseUrl: baseUrl || null,
-            defaultModel: defaultModel || null,
+            defaultModel: effectiveTranscriptionModel,
+            transcriptionStyle: effectiveTranscriptionStyle,
+            transcriptionModel: effectiveTranscriptionModel,
+            enhancementModel: effectiveEnhancementModel,
             isDefaultTranscription: isDefaultTranscription || false,
             isDefaultEnhancement: isDefaultEnhancement || false,
             updatedAt: new Date(),

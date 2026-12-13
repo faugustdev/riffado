@@ -421,6 +421,9 @@ export const apiCredentials = pgTable("api_credentials", {
     baseUrl: text("base_url"), // e.g., 'https://api.groq.com/openai/v1'
     // Default model for this provider
     defaultModel: varchar("default_model", { length: 100 }),
+    transcriptionStyle: varchar("transcription_style", { length: 32 }),
+    transcriptionModel: varchar("transcription_model", { length: 100 }),
+    enhancementModel: varchar("enhancement_model", { length: 100 }),
     // Whether this is the default provider for transcription/enhancement
     isDefaultTranscription: boolean("is_default_transcription")
         .notNull()

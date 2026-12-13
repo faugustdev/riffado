@@ -11,8 +11,10 @@ import {
 import {
     AddressRow,
     CUSTOM_PRESET,
+    EnhancementModelPicker,
     groupPresets,
     presetTile,
+    TranscriptionStyleSelect,
     UseItForRows,
     WhatGetsSentNote,
 } from "@/components/settings/provider-form";
@@ -27,6 +29,7 @@ import {
     isLocalPreset,
     type ProviderPreset,
     supportsEnhancement,
+    type TranscriptionStyle,
 } from "@/lib/ai/provider-presets";
 import { parseApiError } from "@/lib/api-errors";
 import { toast } from "@/lib/toast";
@@ -49,9 +52,17 @@ interface AddProviderDialogProps {
 interface FormErrors {
     apiKey?: string;
     baseUrl?: string;
+    transcriptionStyle?: string;
     model?: string;
     form?: string;
 }
+
+const PRESET_ADDRESS_HINTS: Record<string, string> = {
+    "Zhipu GLM":
+        "Global: api.z.ai/api/paas/v4 · China: open.bigmodel.cn/api/paas/v4",
+    "Xiaomi MiMo":
+        "Token Plan: token-plan-sgp / token-plan-ams / token-plan-cn.xiaomimimo.com/v1, or api.xiaomimimo.com/v1",
+};
 
 /**
  * Add a provider in two steps: pick a service from the preset grid
@@ -70,7 +81,10 @@ export function AddProviderDialog({
     const [lastPreset, setLastPreset] = useState<string | null>(null);
     const [apiKey, setApiKey] = useState("");
     const [baseUrl, setBaseUrl] = useState("");
+    const [transcriptionStyle, setTranscriptionStyle] =
+        useState<TranscriptionStyle>("whisper");
     const [model, setModel] = useState("");
+    const [enhancementModel, setEnhancementModel] = useState("");
     const [useTranscription, setUseTranscription] = useState(true);
     const [useSummaries, setUseSummaries] = useState(true);
     const [errors, setErrors] = useState<FormErrors>({});
@@ -91,7 +105,9 @@ export function AddProviderDialog({
         setLastPreset(preset.name);
         setApiKey("");
         setBaseUrl(preset.baseUrl);
+        setTranscriptionStyle(preset.transcriptionStyle);
         setModel(preset.defaultModel);
+        setEnhancementModel(preset.defaultEnhancementModel ?? "");
         setUseTranscription(!mynahIsDefault);
         setUseSummaries(supportsEnhancement(preset.name));
         setErrors({});
@@ -122,6 +138,10 @@ export function AddProviderDialog({
         setSaving(true);
         setErrors({});
         try {
+            const trimmedModel = model.trim() || null;
+            const trimmedEnhancementModel = supportsEnhancement(presetName)
+                ? enhancementModel.trim() || null
+                : null;
             const response = await fetch("/api/settings/ai/providers", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -129,7 +149,10 @@ export function AddProviderDialog({
                     provider: presetName,
                     apiKey: apiKey.trim(),
                     baseUrl: baseUrl.trim() || null,
-                    defaultModel: model.trim() || null,
+                    defaultModel: trimmedModel,
+                    transcriptionStyle,
+                    transcriptionModel: trimmedModel,
+                    enhancementModel: trimmedEnhancementModel,
                     isDefaultTranscription: useTranscription,
                     isDefaultEnhancement:
                         useSummaries && supportsEnhancement(presetName),
@@ -140,7 +163,9 @@ export function AddProviderDialog({
                 const field = body.details?.field;
                 if (field === "baseUrl") setErrors({ baseUrl: body.error });
                 else if (field === "apiKey") setErrors({ apiKey: body.error });
-                else setErrors({ form: body.error || "Couldn't add it" });
+                else if (field === "transcriptionStyle") {
+                    setErrors({ transcriptionStyle: body.error });
+                } else setErrors({ form: body.error || "Couldn't add it" });
                 return;
             }
             toast.success(isCustom ? "Service added" : `${presetName} added`);
@@ -291,10 +316,23 @@ export function AddProviderDialog({
                                 hint={
                                     isHosted
                                         ? "The hosted app can only reach public addresses"
-                                        : undefined
+                                        : PRESET_ADDRESS_HINTS[presetName]
                                 }
                             />
                         )}
+
+                        <TranscriptionStyleSelect
+                            value={transcriptionStyle}
+                            onChange={(next) => {
+                                setTranscriptionStyle(next);
+                                setErrors((c) => ({
+                                    ...c,
+                                    transcriptionStyle: undefined,
+                                }));
+                            }}
+                            disabled={saving}
+                            error={errors.transcriptionStyle}
+                        />
 
                         <TranscriptionModelPicker
                             preset={preset}
@@ -304,7 +342,21 @@ export function AddProviderDialog({
                             onChange={setModel}
                             disabled={saving}
                             error={errors.model}
+                            label={
+                                supportsEnhancement(presetName)
+                                    ? "Transcription model"
+                                    : "Model"
+                            }
                         />
+
+                        {supportsEnhancement(presetName) && (
+                            <EnhancementModelPicker
+                                preset={preset}
+                                value={enhancementModel}
+                                onChange={setEnhancementModel}
+                                disabled={saving}
+                            />
+                        )}
 
                         <UseItForRows
                             providerName={presetName}

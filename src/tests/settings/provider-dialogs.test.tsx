@@ -123,6 +123,9 @@ describe("Add provider", () => {
             "Groq",
             "Together AI",
             "OpenRouter",
+            "MiniMax",
+            "Zhipu GLM",
+            "Xiaomi MiMo",
             "Google Gemini",
             "ElevenLabs",
         ]) {
@@ -200,10 +203,35 @@ describe("Add provider", () => {
             apiKey: "gsk_test",
             baseUrl: "https://api.groq.com/openai/v1",
             defaultModel: "whisper-large-v3-turbo",
+            transcriptionStyle: "whisper",
+            transcriptionModel: "whisper-large-v3-turbo",
+            enhancementModel: "llama-3.1-8b-instant",
             isDefaultTranscription: true,
             isDefaultEnhancement: true,
         });
         expect(toastSuccess).toHaveBeenCalledWith("Groq added");
+    });
+
+    it("saves MiniMax with minimax transcriptionStyle and separate transcription/summary models", async () => {
+        const { onSuccess } = renderAdd();
+        fireEvent.click(screen.getByRole("button", { name: /MiniMax/ }));
+        fireEvent.change(screen.getByLabelText("API key"), {
+            target: { value: "sk-api-minimax" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Add MiniMax" }));
+        await vi.waitFor(() => expect(onSuccess).toHaveBeenCalled());
+        const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(JSON.parse(init.body as string)).toEqual({
+            provider: "MiniMax",
+            apiKey: "sk-api-minimax",
+            baseUrl: "https://api.minimax.io/v1",
+            defaultModel: "asr-1.0",
+            transcriptionStyle: "minimax",
+            transcriptionModel: "asr-1.0",
+            enhancementModel: "MiniMax-M4",
+            isDefaultTranscription: true,
+            isDefaultEnhancement: true,
+        });
     });
 
     it("leaves Mynah as the transcription default unless asked", async () => {

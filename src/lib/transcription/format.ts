@@ -8,7 +8,9 @@ export type ResponseFormat = "diarized_json" | "json" | "verbose_json";
 
 export function getResponseFormat(model: string): ResponseFormat {
     if (model.includes("diarize")) return "diarized_json";
-    if (model.startsWith("gpt-4o")) return "json";
+    if (model.startsWith("gpt-4o") || model.startsWith("glm-asr")) {
+        return "json";
+    }
     return "verbose_json";
 }
 

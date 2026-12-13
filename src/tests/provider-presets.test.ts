@@ -4,8 +4,14 @@ import {
     getTranscriptionStyle,
     getVisiblePresets,
     isLocalPreset,
+    isValidTranscriptionStyle,
     LOCAL_PRESET_NAMES,
     PROVIDER_PRESETS,
+    resolveChunkConfig,
+    resolveEnhancementModel,
+    resolveTranscriptionModel,
+    shouldUseAudioDataUrl,
+    stripReasoningTags,
     supportsEnhancement,
 } from "@/lib/ai/provider-presets";
 
@@ -95,6 +101,94 @@ describe("provider-presets", () => {
     describe("getTranscriptionStyle", () => {
         it("resolves 'elevenlabs' for the ElevenLabs preset", () => {
             expect(getTranscriptionStyle("ElevenLabs")).toBe("elevenlabs");
+        });
+
+        it("resolves native Chinese provider styles and honors explicit overrides", () => {
+            expect(getTranscriptionStyle("MiniMax")).toBe("minimax");
+            expect(getTranscriptionStyle("Zhipu GLM")).toBe("whisper");
+            expect(getTranscriptionStyle("Xiaomi MiMo")).toBe("chat");
+            expect(getTranscriptionStyle("Custom", "chat")).toBe("chat");
+            expect(getTranscriptionStyle("Custom", "minimax")).toBe("minimax");
+            expect(getTranscriptionStyle("Custom", "invalid-style")).toBe(
+                "whisper",
+            );
+            expect(isValidTranscriptionStyle("minimax")).toBe(true);
+            expect(isValidTranscriptionStyle("unknown")).toBe(false);
+        });
+    });
+
+    describe("Chinese provider presets and model resolution", () => {
+        it("configures chunk limits and separate models for MiniMax, Zhipu GLM, and Xiaomi MiMo", () => {
+            expect(resolveChunkConfig("MiniMax")).toEqual({
+                maxChunkSeconds: 420,
+                chunkBitrateKbps: 32,
+            });
+            expect(resolveChunkConfig("Zhipu GLM")).toEqual({
+                maxChunkSeconds: 25,
+                chunkBitrateKbps: 64,
+            });
+            expect(resolveChunkConfig("Xiaomi MiMo")).toEqual({
+                maxChunkSeconds: 240,
+                chunkBitrateKbps: 48,
+            });
+            expect(
+                resolveChunkConfig(
+                    "Custom",
+                    "https://api.z.ai/api/paas/v4",
+                    "whisper",
+                ),
+            ).toEqual({
+                maxChunkSeconds: 25,
+                chunkBitrateKbps: 64,
+            });
+            expect(shouldUseAudioDataUrl("Xiaomi MiMo")).toBe(true);
+            expect(
+                shouldUseAudioDataUrl(
+                    "Custom",
+                    "https://token-plan-cn.xiaomimimo.com/v1",
+                ),
+            ).toBe(true);
+            expect(shouldUseAudioDataUrl("OpenRouter")).toBe(false);
+        });
+
+        it("resolves transcription and enhancement models independently", () => {
+            expect(
+                resolveTranscriptionModel({
+                    provider: "MiniMax",
+                    transcriptionModel: "asr-1.0",
+                    defaultModel: "legacy-model",
+                }),
+            ).toBe("asr-1.0");
+            expect(
+                resolveEnhancementModel({
+                    provider: "MiniMax",
+                    defaultModel: "asr-1.0",
+                    enhancementModel: "MiniMax-M4",
+                }),
+            ).toBe("MiniMax-M4");
+            expect(
+                resolveEnhancementModel({
+                    provider: "Zhipu GLM",
+                    defaultModel: "glm-asr-2512",
+                    enhancementModel: null,
+                }),
+            ).toBe("glm-4.5");
+            expect(
+                resolveEnhancementModel({
+                    provider: "Xiaomi MiMo",
+                    defaultModel: "mimo-v2.5-asr",
+                    enhancementModel: null,
+                }),
+            ).toBe("mimo-v2.6-pro");
+        });
+
+        it("strips leading <think> blocks from reasoning models", () => {
+            expect(
+                stripReasoningTags(
+                    '<think>internal reasoning</think>\n{"summary":"ok"}',
+                ),
+            ).toBe('{"summary":"ok"}');
+            expect(stripReasoningTags("plain text")).toBe("plain text");
         });
     });
 

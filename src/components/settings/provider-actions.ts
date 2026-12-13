@@ -40,7 +40,11 @@ export async function saveDefaultSummaries(provider: Provider): Promise<void> {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
             baseUrl: provider.baseUrl,
-            defaultModel: provider.defaultModel,
+            defaultModel: provider.transcriptionModel ?? provider.defaultModel,
+            transcriptionStyle: provider.transcriptionStyle ?? null,
+            transcriptionModel:
+                provider.transcriptionModel ?? provider.defaultModel,
+            enhancementModel: provider.enhancementModel ?? null,
             isDefaultTranscription: provider.isDefaultTranscription,
             isDefaultEnhancement: true,
         }),
@@ -62,12 +66,20 @@ export function providerHost(baseUrl: string | null): string | null {
     }
 }
 
-/** One line describing a credential: model and where requests go. */
+/** One line describing a credential: models and where requests go. */
 export function providerSummaryLine(provider: Provider): string | null {
-    const parts = [
-        provider.defaultModel,
-        providerHost(provider.baseUrl),
-    ].filter((part): part is string => Boolean(part));
+    const transcriptionModel =
+        provider.transcriptionModel ?? provider.defaultModel;
+    const enhancementModel = provider.enhancementModel ?? null;
+    const modelLabel =
+        transcriptionModel &&
+        enhancementModel &&
+        transcriptionModel !== enhancementModel
+            ? `${transcriptionModel} / ${enhancementModel}`
+            : (transcriptionModel ?? enhancementModel);
+    const parts = [modelLabel, providerHost(provider.baseUrl)].filter(
+        (part): part is string => Boolean(part),
+    );
     return parts.length > 0 ? parts.join(" · ") : null;
 }
 

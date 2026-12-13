@@ -9,13 +9,21 @@ import {
     monoInputClass,
 } from "@/components/settings/form-controls";
 import { credentialsInOrder } from "@/components/settings/provider-actions";
+import { SettingsSelectTrigger } from "@/components/settings/settings-select";
 import type { Provider } from "@/components/settings-sections/providers-section";
 import { touchTargetClass } from "@/components/ui/button";
 import { Field, FieldInput } from "@/components/ui/field";
 import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectValue,
+} from "@/components/ui/select";
+import {
     isLocalPreset,
     type ProviderPreset,
     supportsEnhancement,
+    type TranscriptionStyle,
 } from "@/lib/ai/provider-presets";
 import { cn } from "@/lib/utils";
 
@@ -28,11 +36,172 @@ const PRESET_TILES: Record<string, { mark: string; description: string }> = {
     Groq: { mark: "GQ", description: "Fast Whisper models" },
     "Together AI": { mark: "TA", description: "Whisper and Parakeet" },
     OpenRouter: { mark: "OR", description: "Many models with one key" },
+    MiniMax: { mark: "MM", description: "ASR 1.0 and M4 models" },
+    "Zhipu GLM": { mark: "GL", description: "GLM-ASR and GLM-4.5" },
+    "Xiaomi MiMo": { mark: "MI", description: "MiMo audio and chat models" },
     "Google Gemini": { mark: "GE", description: "Gemini models" },
     ElevenLabs: { mark: "EL", description: "Scribe. Transcription only" },
     "LM Studio": { mark: "LM", description: "Nothing leaves your network" },
     Ollama: { mark: "OL", description: "Nothing leaves your network" },
 };
+
+const TRANSCRIPTION_STYLE_OPTIONS: ReadonlyArray<{
+    value: TranscriptionStyle;
+    label: string;
+}> = [
+    { value: "whisper", label: "Whisper (/audio/transcriptions)" },
+    { value: "chat", label: "Chat audio (/chat/completions)" },
+    { value: "minimax", label: "MiniMax (/speech_to_text)" },
+    { value: "gemini", label: "Google Gemini" },
+    { value: "elevenlabs", label: "ElevenLabs Scribe" },
+];
+
+const CUSTOM_ENHANCEMENT_SENTINEL = "__custom_enhancement__";
+
+/** Dropdown for selecting how audio is sent for transcription. */
+export function TranscriptionStyleSelect({
+    value,
+    onChange,
+    disabled,
+    error,
+}: {
+    value: TranscriptionStyle;
+    onChange: (value: TranscriptionStyle) => void;
+    disabled?: boolean;
+    error?: string | null;
+}) {
+    const fieldId = useId();
+    return (
+        <Field
+            label="Transcription API"
+            id={fieldId}
+            error={error ?? undefined}
+        >
+            <Select
+                value={value}
+                onValueChange={(next) => onChange(next as TranscriptionStyle)}
+                disabled={disabled}
+            >
+                <SettingsSelectTrigger
+                    id={fieldId}
+                    aria-invalid={error ? true : undefined}
+                    className="h-10 w-full rounded-[var(--radius-inner)] border-input text-small font-normal data-[size=default]:h-10"
+                >
+                    <SelectValue placeholder="Pick a transcription API" />
+                </SettingsSelectTrigger>
+                <SelectContent>
+                    {TRANSCRIPTION_STYLE_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+        </Field>
+    );
+}
+
+/** Picker/input for the separate chat model used for summaries and titles. */
+export function EnhancementModelPicker({
+    preset,
+    value,
+    onChange,
+    disabled,
+}: {
+    preset: ProviderPreset | undefined;
+    value: string;
+    onChange: (value: string) => void;
+    disabled?: boolean;
+}) {
+    const fieldId = useId();
+    const options = preset?.knownEnhancementModels ?? [];
+    const hasOptions = options.length > 0;
+    const providerName = preset?.name ?? "";
+    const [useCustom, setUseCustom] = useState(false);
+
+    // biome-ignore lint/correctness/useExhaustiveDependencies: reset when switching presets
+    useEffect(() => {
+        setUseCustom(false);
+    }, [providerName]);
+
+    useEffect(() => {
+        if (!hasOptions) {
+            setUseCustom(false);
+            return;
+        }
+        if (value && !options.includes(value)) {
+            setUseCustom(true);
+        }
+    }, [hasOptions, options, value]);
+
+    const handleSelectChange = (selected: string) => {
+        if (selected === CUSTOM_ENHANCEMENT_SENTINEL) {
+            setUseCustom(true);
+            onChange("");
+            return;
+        }
+        setUseCustom(false);
+        onChange(selected);
+    };
+
+    return (
+        <Field label="Summary & chat model" id={fieldId}>
+            {hasOptions && !useCustom ? (
+                <Select
+                    value={value || undefined}
+                    onValueChange={handleSelectChange}
+                    disabled={disabled}
+                >
+                    <SettingsSelectTrigger
+                        id={fieldId}
+                        className="h-10 w-full rounded-[var(--radius-inner)] border-input font-mono text-small font-normal data-[size=default]:h-10"
+                    >
+                        <SelectValue placeholder="Pick a summary model" />
+                    </SettingsSelectTrigger>
+                    <SelectContent>
+                        {options.map((modelId) => (
+                            <SelectItem key={modelId} value={modelId}>
+                                {modelId}
+                            </SelectItem>
+                        ))}
+                        <SelectItem value={CUSTOM_ENHANCEMENT_SENTINEL}>
+                            Type a model name…
+                        </SelectItem>
+                    </SelectContent>
+                </Select>
+            ) : (
+                <div className="flex flex-col gap-1.5">
+                    <FieldInput
+                        id={fieldId}
+                        type="text"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={
+                            preset?.defaultEnhancementModel ||
+                            "gpt-4o-mini, MiniMax-M4, glm-4.5"
+                        }
+                        value={value}
+                        onChange={(e) => onChange(e.target.value)}
+                        disabled={disabled}
+                        className={cn(dialogInputClass, monoInputClass)}
+                    />
+                    {hasOptions && (
+                        <button
+                            type="button"
+                            className="w-fit text-small text-subtle underline-offset-2 outline-none hover:text-strong hover:underline focus-visible:underline"
+                            onClick={() => {
+                                setUseCustom(false);
+                                onChange(options[0] ?? "");
+                            }}
+                        >
+                            Pick from the list instead
+                        </button>
+                    )}
+                </div>
+            )}
+        </Field>
+    );
+}
 
 /** Tile copy for a preset; unknown names get their first two letters. */
 export function presetTile(name: string): {
