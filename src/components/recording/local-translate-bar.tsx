@@ -1,0 +1,205 @@
+"use client";
+
+import { ArrowLeftRight, Languages, Loader2, X } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+    type BrowserTranslateProgress,
+    canTranslatePairLocally,
+    LOCAL_TRANSLATION_LANGUAGES,
+    translationLanguageLabel,
+} from "@/lib/transcription/browser-translator";
+import { cn } from "@/lib/utils";
+
+interface LocalTranslateBarProps {
+    fromLang: string;
+    toLang: string;
+    onFromLangChange: (code: string) => void;
+    onToLangChange: (code: string) => void;
+    progress: BrowserTranslateProgress | null;
+    hasTranslation: boolean;
+    showingTranslated: boolean;
+    translatedLabel?: string | null;
+    onTranslate: () => void;
+    onToggleView: (showTranslated: boolean) => void;
+    onClearTranslation: () => void;
+    className?: string;
+}
+
+function progressLabel(progress: BrowserTranslateProgress): string {
+    if (progress.status === "loading-model") {
+        return typeof progress.progress === "number" && progress.progress > 0
+            ? `Loading model (${progress.progress}%)…`
+            : "Loading translation model…";
+    }
+    if (
+        progress.currentChunk &&
+        progress.totalChunks &&
+        progress.totalChunks > 1
+    ) {
+        return `Translating ${progress.currentChunk}/${progress.totalChunks}…`;
+    }
+    return "Translating…";
+}
+
+/**
+ * Compact browser-side translation control powered by Firefox Translations
+ * (Bergamot WASM via `runonweb/translate`). Stays collapsed as a single button
+ * until opened, then shows language selectors and an Original / Translated toggle.
+ */
+export function LocalTranslateBar({
+    fromLang,
+    toLang,
+    onFromLangChange,
+    onToLangChange,
+    progress,
+    hasTranslation,
+    showingTranslated,
+    translatedLabel,
+    onTranslate,
+    onToggleView,
+    onClearTranslation,
+    className,
+}: LocalTranslateBarProps) {
+    const [open, setOpen] = useState(false);
+    const isBusy = progress !== null;
+    const isExpanded = open || isBusy || hasTranslation;
+    const pairValid = canTranslatePairLocally(fromLang, toLang);
+
+    const handleSwap = () => {
+        if (isBusy) return;
+        const prevFrom = fromLang;
+        onFromLangChange(toLang);
+        onToLangChange(prevFrom);
+    };
+
+    if (!isExpanded) {
+        return (
+            <Button
+                type="button"
+                variant="quiet"
+                size="compact"
+                onClick={() => setOpen(true)}
+                className={className}
+                title="Translate offline in your browser with Firefox Translations (Bergamot WASM, $0)"
+            >
+                <Languages className="size-3.5" />
+                Translate (local)
+            </Button>
+        );
+    }
+
+    return (
+        <div
+            className={cn(
+                "squircle flex flex-wrap items-center gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface/70 px-2.5 py-1.5 text-small",
+                className,
+            )}
+        >
+            <Languages
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-muted-foreground"
+            />
+            <select
+                aria-label="Source language"
+                value={fromLang}
+                disabled={isBusy}
+                onChange={(e) => onFromLangChange(e.target.value)}
+                className="h-7 rounded-[var(--radius-small)] border border-input bg-background px-1.5 text-small text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+                {LOCAL_TRANSLATION_LANGUAGES.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                        {lang.label}
+                    </option>
+                ))}
+            </select>
+            <button
+                type="button"
+                onClick={handleSwap}
+                disabled={isBusy}
+                aria-label="Swap languages"
+                title="Swap source and target languages"
+                className="inline-flex size-7 items-center justify-center rounded-[var(--radius-small)] text-muted-foreground transition-colors hover:bg-accent hover:text-strong disabled:opacity-50"
+            >
+                <ArrowLeftRight className="size-3.5" />
+            </button>
+            <select
+                aria-label="Target language"
+                value={toLang}
+                disabled={isBusy}
+                onChange={(e) => onToLangChange(e.target.value)}
+                className="h-7 rounded-[var(--radius-small)] border border-input bg-background px-1.5 text-small text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+                {LOCAL_TRANSLATION_LANGUAGES.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                        {lang.label}
+                    </option>
+                ))}
+            </select>
+
+            <Button
+                type="button"
+                variant="ink"
+                size="compact"
+                disabled={isBusy || !pairValid}
+                onClick={onTranslate}
+                className="h-7 px-2.5 text-small"
+            >
+                {isBusy ? (
+                    <>
+                        <Loader2 className="size-3.5 animate-spin" />
+                        {progressLabel(progress)}
+                    </>
+                ) : (
+                    "Translate"
+                )}
+            </Button>
+
+            {hasTranslation && !isBusy ? (
+                <fieldset
+                    aria-label="Translation view"
+                    className="m-0 inline-flex items-center rounded-[var(--radius-small)] border border-border bg-background p-0.5"
+                >
+                    <button
+                        type="button"
+                        onClick={() => onToggleView(false)}
+                        className={cn(
+                            "rounded-[calc(var(--radius-small)-2px)] px-2 py-0.5 text-xs font-medium transition-colors",
+                            !showingTranslated
+                                ? "bg-accent text-strong"
+                                : "text-muted-foreground hover:text-strong",
+                        )}
+                    >
+                        Original
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => onToggleView(true)}
+                        className={cn(
+                            "rounded-[calc(var(--radius-small)-2px)] px-2 py-0.5 text-xs font-medium transition-colors",
+                            showingTranslated
+                                ? "bg-accent text-strong"
+                                : "text-muted-foreground hover:text-strong",
+                        )}
+                    >
+                        {translatedLabel || translationLanguageLabel(toLang)}
+                    </button>
+                </fieldset>
+            ) : null}
+
+            {!isBusy ? (
+                <button
+                    type="button"
+                    onClick={() => {
+                        onClearTranslation();
+                        setOpen(false);
+                    }}
+                    aria-label="Close local translation"
+                    className="ml-auto inline-flex size-6 items-center justify-center rounded-[var(--radius-small)] text-muted-foreground transition-colors hover:bg-accent hover:text-strong"
+                >
+                    <X className="size-3.5" />
+                </button>
+            ) : null}
+        </div>
+    );
+}

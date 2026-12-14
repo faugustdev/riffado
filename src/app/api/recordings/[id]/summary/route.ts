@@ -1,7 +1,8 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { aiEnhancements, recordings } from "@/db/schema";
+import { getSummaryPromptLabel } from "@/lib/ai/summary-presets";
 import { requireApiSession } from "@/lib/auth-server";
 import { DEMO_SUMMARIES, isDemoRecordingId } from "@/lib/demo/fixtures";
 import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
@@ -39,14 +40,22 @@ export const GET = apiHandler<IdContext>(async (request, context) => {
     if (process.env.NODE_ENV !== "production" && isDemoRecordingId(id)) {
         const fixture = DEMO_SUMMARIES.get(id);
         if (!fixture) {
-            return NextResponse.json({ summary: null });
+            return NextResponse.json({ summary: null, notes: [] });
         }
-        return NextResponse.json({
+        const demoNote = {
+            id: `demo-note-${id}`,
+            promptId: "general",
+            title: "General Summary",
             summary: fixture.summary,
             keyPoints: fixture.keyPoints,
             actionItems: fixture.actionItems,
             provider: fixture.provider,
             model: fixture.model,
+            source: "riffado",
+        };
+        return NextResponse.json({
+            ...demoNote,
+            notes: [demoNote],
         });
     }
 
@@ -70,7 +79,7 @@ export const GET = apiHandler<IdContext>(async (request, context) => {
         );
     }
 
-    const [enhancement] = await db
+    const enhancements = await db
         .select()
         .from(aiEnhancements)
         .where(
@@ -79,39 +88,74 @@ export const GET = apiHandler<IdContext>(async (request, context) => {
                 eq(aiEnhancements.userId, session.user.id),
             ),
         )
-        .limit(1);
+        .orderBy(
+            desc(aiEnhancements.updatedAt),
+            desc(aiEnhancements.createdAt),
+        );
 
-    if (!enhancement) {
-        return NextResponse.json({ summary: null });
+    if (enhancements.length === 0) {
+        return NextResponse.json({ summary: null, notes: [] });
     }
 
-    // Decrypt content fields before returning to the client. Legacy
-    // plaintext rows pass through verbatim during the backfill window.
+    const notes = enhancements.map((e) => {
+        const decryptedTitle = e.title ? decryptText(e.title) : null;
+        return {
+            id: e.id,
+            promptId: e.promptId || "general",
+            title:
+                decryptedTitle ||
+                getSummaryPromptLabel(e.promptId || "general"),
+            summary: decryptText(e.summary),
+            keyPoints: decryptJsonField<string[]>(e.keyPoints) ?? [],
+            actionItems: decryptJsonField<string[]>(e.actionItems) ?? [],
+            provider: e.provider,
+            model: e.model,
+            source: e.source,
+            createdAt: e.createdAt,
+            updatedAt: e.updatedAt,
+        };
+    });
+
+    const primary = notes[0];
     return NextResponse.json({
-        summary: decryptText(enhancement.summary),
-        keyPoints: decryptJsonField<string[]>(enhancement.keyPoints),
-        actionItems: decryptJsonField<string[]>(enhancement.actionItems),
-        provider: enhancement.provider,
-        model: enhancement.model,
-        createdAt: enhancement.createdAt,
+        id: primary.id,
+        promptId: primary.promptId,
+        title: primary.title,
+        summary: primary.summary,
+        keyPoints: primary.keyPoints,
+        actionItems: primary.actionItems,
+        provider: primary.provider,
+        model: primary.model,
+        source: primary.source,
+        createdAt: primary.createdAt,
+        updatedAt: primary.updatedAt,
+        notes,
     });
 });
 
-// DELETE - Remove summary
+// DELETE - Remove one note (when ?noteId or ?promptId is provided) or all summaries
 export const DELETE = apiHandler<IdContext>(async (request, context) => {
     const session = await requireApiSession(request);
 
     const { id } = await (context as IdContext).params;
+    const { searchParams } = new URL(request.url);
+    const noteId = searchParams.get("noteId")?.trim() || null;
+    const promptId = searchParams.get("promptId")?.trim() || null;
+
+    const deleteConditions = [
+        eq(aiEnhancements.recordingId, id),
+        eq(aiEnhancements.userId, session.user.id),
+    ];
+    if (noteId) {
+        deleteConditions.push(eq(aiEnhancements.id, noteId));
+    } else if (promptId) {
+        deleteConditions.push(eq(aiEnhancements.promptId, promptId));
+    }
 
     await db.transaction(async (tx) => {
         const deleted = await tx
             .delete(aiEnhancements)
-            .where(
-                and(
-                    eq(aiEnhancements.recordingId, id),
-                    eq(aiEnhancements.userId, session.user.id),
-                ),
-            )
+            .where(and(...deleteConditions))
             .returning({ id: aiEnhancements.id });
 
         if (deleted.length > 0) {

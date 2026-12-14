@@ -13,6 +13,7 @@ import {
     languageName,
     transcriptSourceLabel,
 } from "@/components/recording/format";
+import { LocalTranslateBar } from "@/components/recording/local-translate-bar";
 import type {
     RecordingTranscript,
     TranscriptionProviderState,
@@ -26,6 +27,12 @@ import {
     type BrowserCleanProgress,
     cleanTranscriptInBrowser,
 } from "@/lib/transcription/browser-cleaner";
+import {
+    type BrowserTranslateProgress,
+    detectDefaultTranslationPair,
+    translateTextsInBrowser,
+    translationLanguageLabel,
+} from "@/lib/transcription/browser-translator";
 import {
     formatSegmentTimestamp,
     groupSegmentsIntoTurns,
@@ -292,6 +299,24 @@ export function RecordingTranscriptTab({
     const [cleaning, setCleaning] = useState<BrowserCleanProgress | null>(null);
     const [cleanPartial, setCleanPartial] = useState<string | null>(null);
 
+    const defaultPair = detectDefaultTranslationPair(active?.language);
+    const [fromLang, setFromLang] = useState(defaultPair.from);
+    const [toLang, setToLang] = useState(defaultPair.to);
+    const [translateProgress, setTranslateProgress] =
+        useState<BrowserTranslateProgress | null>(null);
+    const [translatedBlocks, setTranslatedBlocks] = useState<{
+        key: string;
+        toLang: string;
+        texts: string[];
+    } | null>(null);
+    const [showTranslated, setShowTranslated] = useState(false);
+
+    useEffect(() => {
+        const next = detectDefaultTranslationPair(active?.language);
+        setFromLang(next.from);
+        setToLang(next.to);
+    }, [active?.language]);
+
     const speakerInputRef = useRef<HTMLInputElement>(null);
     useEffect(() => {
         if (editingSpeaker !== null) {
@@ -311,6 +336,38 @@ export function RecordingTranscriptTab({
     }
 
     const blocks = buildRenderBlocks(active);
+    const transcriptTranslationKey = `${recordingId ?? ""}:${active.source}:${active.text.length}:${blocks.length}`;
+    const activeTranslation =
+        translatedBlocks && translatedBlocks.key === transcriptTranslationKey
+            ? translatedBlocks
+            : null;
+    const isShowingTranslation = Boolean(activeTranslation && showTranslated);
+
+    const handleTranslateTranscript = async () => {
+        if (translateProgress || blocks.length === 0) return;
+        setTranslateProgress({ status: "loading-model", progress: 0 });
+        try {
+            const translated = await translateTextsInBrowser({
+                texts: blocks.map((b) => b.text),
+                from: fromLang,
+                to: toLang,
+                onProgress: (info) => setTranslateProgress(info),
+            });
+            setTranslatedBlocks({
+                key: transcriptTranslationKey,
+                toLang,
+                texts: translated,
+            });
+            setShowTranslated(true);
+        } catch (err) {
+            toast.error(
+                err instanceof Error ? err.message : "Local translation failed",
+            );
+        } finally {
+            setTranslateProgress(null);
+        }
+    };
+
     const hasTimes = blocks.some((b) => b.time !== null);
     const words = blocks.reduce((sum, b) => sum + countWords(b.text), 0);
     const facts = [
@@ -450,28 +507,52 @@ export function RecordingTranscriptTab({
 
     return (
         <div className="flex flex-col gap-6">
-            {transcripts.length > 1 || canEdit ? (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    {transcripts.length > 1 ? (
-                        <FilterGroup
-                            aria-label="Transcript source"
-                            value={active.source}
-                            onValueChange={onSelectSource}
-                            options={transcripts.map((t) => ({
-                                value: t.source,
-                                label: transcriptSourceLabel(t.source),
-                            }))}
-                        />
-                    ) : (
-                        <div />
-                    )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                {transcripts.length > 1 ? (
+                    <FilterGroup
+                        aria-label="Transcript source"
+                        value={active.source}
+                        onValueChange={onSelectSource}
+                        options={transcripts.map((t) => ({
+                            value: t.source,
+                            label: transcriptSourceLabel(t.source),
+                        }))}
+                    />
+                ) : (
+                    <div />
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                    <LocalTranslateBar
+                        fromLang={fromLang}
+                        toLang={toLang}
+                        onFromLangChange={setFromLang}
+                        onToLangChange={setToLang}
+                        progress={translateProgress}
+                        hasTranslation={Boolean(activeTranslation)}
+                        showingTranslated={isShowingTranslation}
+                        translatedLabel={
+                            activeTranslation
+                                ? translationLanguageLabel(
+                                      activeTranslation.toLang,
+                                  )
+                                : null
+                        }
+                        onTranslate={() => void handleTranslateTranscript()}
+                        onToggleView={setShowTranslated}
+                        onClearTranslation={() => {
+                            setTranslatedBlocks(null);
+                            setShowTranslated(false);
+                        }}
+                    />
                     {canEdit ? (
                         <Button
                             type="button"
                             variant="quiet"
                             size="compact"
                             onClick={() => void handleCleanInBrowser()}
-                            disabled={cleaning !== null}
+                            disabled={
+                                cleaning !== null || translateProgress !== null
+                            }
                             title="Clean filler words and punctuation locally in your browser with S1-mini ($0, ~350 MB one-time download)."
                         >
                             {cleaning ? (
@@ -488,7 +569,7 @@ export function RecordingTranscriptTab({
                         </Button>
                     ) : null}
                 </div>
-            ) : null}
+            </div>
 
             {cleaning && cleanPartial ? (
                 <div className="squircle flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface/60 px-4 py-3">
@@ -624,7 +705,10 @@ export function RecordingTranscriptTab({
                                 ) : null}
                                 {block.text ? (
                                     <p className="text-transcript text-foreground">
-                                        {block.text}
+                                        {isShowingTranslation
+                                            ? (activeTranslation?.texts[i] ??
+                                              block.text)
+                                            : block.text}
                                     </p>
                                 ) : null}
                             </div>

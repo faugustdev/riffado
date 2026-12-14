@@ -379,7 +379,7 @@ export const transcriptions = pgTable(
     }),
 );
 
-// AI Enhancements
+// AI Enhancements (multiple notes per recording, one per promptId)
 export const aiEnhancements = pgTable(
     "ai_enhancements",
     {
@@ -392,6 +392,10 @@ export const aiEnhancements = pgTable(
         userId: text("user_id")
             .notNull()
             .references(() => users.id, { onDelete: "cascade" }),
+        promptId: varchar("prompt_id", { length: 100 })
+            .notNull()
+            .default("general"),
+        title: text("title"),
         summary: text("summary"),
         actionItems: jsonb("action_items"), // Array of action items
         keyPoints: jsonb("key_points"), // Array of key points
@@ -401,10 +405,16 @@ export const aiEnhancements = pgTable(
         // 'plaud' = imported from Plaud's native summary.
         source: varchar("source", { length: 20 }).notNull().default("riffado"),
         createdAt: timestamp("created_at").notNull().defaultNow(),
+        updatedAt: timestamp("updated_at").notNull().defaultNow(),
     },
     (table) => ({
-        // Each user can have at most one enhancement per recording
-        userRecordingUnique: unique().on(table.recordingId, table.userId),
+        recordingUserIdx: index("ai_enhancements_recording_user_idx").on(
+            table.recordingId,
+            table.userId,
+        ),
+        recordingUserPromptUnique: unique(
+            "ai_enhancements_recording_user_prompt_unique",
+        ).on(table.recordingId, table.userId, table.promptId),
     }),
 );
 

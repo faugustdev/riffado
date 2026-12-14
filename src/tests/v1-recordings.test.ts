@@ -77,6 +77,8 @@ const enhancement = {
     id: "sum-1",
     recordingId: "rec-1",
     userId: "user-1",
+    promptId: "general",
+    title: null,
     summary: "encrypted:A short summary",
     actionItems: ["Follow up"],
     keyPoints: ["Planning"],
@@ -84,6 +86,7 @@ const enhancement = {
     model: "gpt-4o-mini",
     source: "riffado",
     createdAt: now,
+    updatedAt: now,
 };
 
 describe("v1 recordings", () => {

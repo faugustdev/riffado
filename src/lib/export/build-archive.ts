@@ -114,20 +114,46 @@ export async function buildAndUploadExportArchive(input: {
                   .from(aiEnhancements)
                   .where(eq(aiEnhancements.userId, userId))
             : [];
-    // `summary` is a `text` column (encryptText); `actionItems`/`keyPoints`
-    // are `jsonb` envelopes (encryptJsonField) -- same at-rest scheme the
-    // summary API decrypts before returning to the client.
-    const enhancementMap = new Map(
-        userEnhancements.map((e) => [
-            e.recordingId,
-            {
-                ...e,
-                summary: decryptText(e.summary),
-                actionItems: decryptJsonField<string[]>(e.actionItems),
-                keyPoints: decryptJsonField<string[]>(e.keyPoints),
-            },
-        ]),
-    );
+    const enhancementsByRecording = new Map<
+        string,
+        Array<{
+            id: string;
+            promptId: string;
+            title: string | null;
+            summary: string | null;
+            actionItems: string[] | null;
+            keyPoints: string[] | null;
+            provider: string;
+            model: string;
+            source: string;
+            createdAt: Date;
+            updatedAt: Date;
+        }>
+    >();
+    for (const e of userEnhancements) {
+        const list = enhancementsByRecording.get(e.recordingId) ?? [];
+        list.push({
+            id: e.id,
+            promptId: e.promptId ?? "general",
+            title: e.title ? (decryptText(e.title) ?? null) : null,
+            summary: decryptText(e.summary) ?? null,
+            actionItems: decryptJsonField<string[]>(e.actionItems),
+            keyPoints: decryptJsonField<string[]>(e.keyPoints),
+            provider: e.provider,
+            model: e.model,
+            source: e.source ?? "riffado",
+            createdAt: e.createdAt,
+            updatedAt: e.updatedAt ?? e.createdAt,
+        });
+        enhancementsByRecording.set(e.recordingId, list);
+    }
+    for (const list of enhancementsByRecording.values()) {
+        list.sort(
+            (a, b) =>
+                b.updatedAt.getTime() - a.updatedAt.getTime() ||
+                b.createdAt.getTime() - a.createdAt.getTime(),
+        );
+    }
 
     const archive = new ZipArchive({ zlib: { level: 6 } });
     const passthrough = new PassThrough();
@@ -341,13 +367,17 @@ export async function buildAndUploadExportArchive(input: {
             entry.transcript = { included: true, path: transcriptPath };
         }
 
-        const enhancement = enhancementMap.get(recording.id);
+        const recordingEnhancements =
+            enhancementsByRecording.get(recording.id) ?? [];
+        const enhancement = recordingEnhancements[0];
         if (enhancement) {
             const summaryPath = `${folder}/summary.json`;
             archive.append(
                 Buffer.from(
                     JSON.stringify(
                         {
+                            promptId: enhancement.promptId,
+                            title: enhancement.title,
                             summary: enhancement.summary,
                             actionItems: enhancement.actionItems,
                             keyPoints: enhancement.keyPoints,
@@ -361,6 +391,30 @@ export async function buildAndUploadExportArchive(input: {
                 ),
                 { name: summaryPath },
             );
+            if (recordingEnhancements.length > 1) {
+                archive.append(
+                    Buffer.from(
+                        JSON.stringify(
+                            recordingEnhancements.map((note) => ({
+                                id: note.id,
+                                promptId: note.promptId,
+                                title: note.title,
+                                summary: note.summary,
+                                actionItems: note.actionItems,
+                                keyPoints: note.keyPoints,
+                                provider: note.provider,
+                                model: note.model,
+                                source: note.source,
+                                createdAt: note.createdAt.toISOString(),
+                                updatedAt: note.updatedAt.toISOString(),
+                            })),
+                            null,
+                            2,
+                        ),
+                    ),
+                    { name: `${folder}/notes.json` },
+                );
+            }
             entry.summary = { included: true, path: summaryPath };
         }
 

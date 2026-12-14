@@ -139,12 +139,24 @@ export const GET = apiHandler(async (request: Request) => {
         conditions.push(not(transcriptExists));
     }
 
+    const summaryExists = exists(
+        db
+            .select()
+            .from(aiEnhancements)
+            .where(
+                and(
+                    eq(aiEnhancements.recordingId, recordings.id),
+                    eq(aiEnhancements.userId, authn.user.id),
+                ),
+            ),
+    );
+
     const rows = await db
         .select({
             recording: recordings,
             device: plaudDevices,
-            enhancement: aiEnhancements,
             hasTranscript: transcriptExists,
+            hasSummary: summaryExists,
         })
         .from(recordings)
         .leftJoin(
@@ -152,13 +164,6 @@ export const GET = apiHandler(async (request: Request) => {
             and(
                 eq(plaudDevices.userId, authn.user.id),
                 eq(plaudDevices.serialNumber, recordings.deviceSn),
-            ),
-        )
-        .leftJoin(
-            aiEnhancements,
-            and(
-                eq(aiEnhancements.recordingId, recordings.id),
-                eq(aiEnhancements.userId, authn.user.id),
             ),
         )
         .where(and(...conditions))
@@ -173,7 +178,7 @@ export const GET = apiHandler(async (request: Request) => {
         data: pageRows.map((row) =>
             serializeRecording(row.recording, row.device, {
                 hasTranscription: Boolean(row.hasTranscript),
-                hasSummary: Boolean(row.enhancement),
+                hasSummary: Boolean(row.hasSummary),
             }),
         ),
         next_cursor:

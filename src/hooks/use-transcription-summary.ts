@@ -5,6 +5,7 @@ import {
     type SummaryPrompts,
     useSummaryPrompts,
 } from "@/hooks/use-summary-prompts";
+import { getSummaryPromptLabel } from "@/lib/ai/summary-presets";
 import {
     addSummarizingId,
     bumpContentGeneration,
@@ -19,13 +20,29 @@ import { toast } from "@/lib/toast";
 
 export type { SummaryPromptOption } from "@/hooks/use-summary-prompts";
 
+export interface SummaryNote {
+    id: string;
+    promptId: string;
+    title: string;
+    summary: string;
+    keyPoints: string[];
+    actionItems: string[];
+    provider?: string;
+    model?: string;
+    source?: string;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
 export interface SummaryData {
+    id?: string;
+    title?: string;
     summary: string | null;
     keyPoints: string[] | null;
     actionItems: string[] | null;
     provider?: string;
     model?: string;
-    /** Prompt id actually used server-side. Only present on POST responses. */
+    /** Prompt id actually used server-side. */
     promptId?: string;
     /**
      * True when the requested prompt id couldn't be resolved (e.g. a
@@ -33,6 +50,49 @@ export interface SummaryData {
      * to the default prompt instead. Only present on POST responses.
      */
     promptFallback?: boolean;
+    /** All generated notes stored for this recording (GET responses). */
+    notes?: SummaryNote[];
+}
+
+function normalizeNotesFromPayload(
+    data: Partial<SummaryData>,
+    fallbackPromptId = "general",
+): SummaryNote[] {
+    if (Array.isArray(data.notes) && data.notes.length > 0) {
+        return data.notes
+            .filter((n) => Boolean(n?.summary))
+            .map((n) => ({
+                id: n.id || n.promptId || fallbackPromptId,
+                promptId: n.promptId || fallbackPromptId,
+                title: n.title || getSummaryPromptLabel(n.promptId),
+                summary: n.summary,
+                keyPoints: Array.isArray(n.keyPoints) ? n.keyPoints : [],
+                actionItems: Array.isArray(n.actionItems) ? n.actionItems : [],
+                provider: n.provider,
+                model: n.model,
+                source: n.source,
+                createdAt: n.createdAt,
+                updatedAt: n.updatedAt,
+            }));
+    }
+    if (data.summary) {
+        const promptId = data.promptId || fallbackPromptId;
+        return [
+            {
+                id: data.id || promptId,
+                promptId,
+                title: data.title || getSummaryPromptLabel(promptId),
+                summary: data.summary,
+                keyPoints: Array.isArray(data.keyPoints) ? data.keyPoints : [],
+                actionItems: Array.isArray(data.actionItems)
+                    ? data.actionItems
+                    : [],
+                provider: data.provider,
+                model: data.model,
+            },
+        ];
+    }
+    return [];
 }
 
 /** Why the last summary request for the current recording failed. */
@@ -85,7 +145,23 @@ export function useTranscriptionSummary({
     prompts,
     onSummaryChange,
 }: UseTranscriptionSummaryOptions) {
-    const [summaryData, setSummaryData] = useState<SummaryData | null>(null);
+    const [notes, setNotes] = useState<SummaryNote[]>([]);
+    const [activeNoteKey, setActiveNoteKey] = useState<string | null>(null);
+    const activeNote =
+        notes.find((n) => n.promptId === activeNoteKey) ?? notes[0] ?? null;
+    const summaryData: SummaryData | null = activeNote
+        ? {
+              id: activeNote.id,
+              promptId: activeNote.promptId,
+              title: activeNote.title,
+              summary: activeNote.summary,
+              keyPoints: activeNote.keyPoints,
+              actionItems: activeNote.actionItems,
+              provider: activeNote.provider,
+              model: activeNote.model,
+              notes,
+          }
+        : null;
     const [summarizingIds, setSummarizingIds] = useState(
         () => new Set<string>(),
     );
@@ -130,7 +206,8 @@ export function useTranscriptionSummary({
     const getAbortRef = useRef<AbortController | null>(null);
     if (recordingId !== recordingIdRef.current) {
         recordingIdRef.current = recordingId;
-        setSummaryData(null);
+        setNotes([]);
+        setActiveNoteKey(null);
     }
 
     // Detect when transcription text actually changes -> invalidate
@@ -142,7 +219,8 @@ export function useTranscriptionSummary({
     if (transcriptionText !== transcriptionTextRef.current) {
         transcriptionTextRef.current = transcriptionText;
         setSummaryFetchKey((k) => k + 1);
-        setSummaryData(null);
+        setNotes([]);
+        setActiveNoteKey(null);
     }
     if (
         recordingId &&
@@ -162,7 +240,8 @@ export function useTranscriptionSummary({
     // biome-ignore lint/correctness/useExhaustiveDependencies: summaryFetchKey is an intentional re-fetch trigger
     useEffect(() => {
         if (!recordingId) {
-            setSummaryData(null);
+            setNotes([]);
+            setActiveNoteKey(null);
             return;
         }
         const requestedId = recordingId;
@@ -186,11 +265,13 @@ export function useTranscriptionSummary({
             })
             .then((data) => {
                 if (!isCurrent()) return;
-                if (data.summary) {
-                    setSummaryData(data as SummaryData);
-                } else {
-                    setSummaryData(null);
-                }
+                const parsedNotes = normalizeNotesFromPayload(data);
+                setNotes(parsedNotes);
+                setActiveNoteKey((prev) =>
+                    prev && parsedNotes.some((n) => n.promptId === prev)
+                        ? prev
+                        : (parsedNotes[0]?.promptId ?? null),
+                );
                 setLoadState({ recordingId: requestedId, status: "loaded" });
             })
             .catch(() => {
@@ -246,7 +327,40 @@ export function useTranscriptionSummary({
                     onSummaryChangeRef.current?.();
                     if (postIsCurrent()) {
                         fetchGenerationRef.current += 1;
-                        setSummaryData(data);
+                        const generatedPromptId = data.promptId || preset;
+                        const promptOption = summaryPromptOptions.find(
+                            (o) => o.id === generatedPromptId,
+                        );
+                        const generatedNote: SummaryNote = {
+                            id: data.id || generatedPromptId,
+                            promptId: generatedPromptId,
+                            title:
+                                data.title ||
+                                promptOption?.name ||
+                                getSummaryPromptLabel(generatedPromptId),
+                            summary: data.summary ?? "",
+                            keyPoints: Array.isArray(data.keyPoints)
+                                ? data.keyPoints
+                                : [],
+                            actionItems: Array.isArray(data.actionItems)
+                                ? data.actionItems
+                                : [],
+                            provider: data.provider,
+                            model: data.model,
+                            source: "riffado",
+                        };
+                        setNotes((prev) => {
+                            const idx = prev.findIndex(
+                                (n) => n.promptId === generatedNote.promptId,
+                            );
+                            if (idx >= 0) {
+                                const copy = [...prev];
+                                copy[idx] = generatedNote;
+                                return copy;
+                            }
+                            return [...prev, generatedNote];
+                        });
+                        setActiveNoteKey(generatedNote.promptId);
                         if (data.promptFallback) {
                             toast.warning(
                                 "That summary style no longer exists, so your default style was used",
@@ -288,47 +402,86 @@ export function useTranscriptionSummary({
                 setSummarizingIds(summarizingIdsRef.current);
             }
         },
-        [recordingId, summaryPreset, setSummaryPreset],
+        [recordingId, summaryPreset, setSummaryPreset, summaryPromptOptions],
     );
 
-    const handleDeleteSummary = useCallback(async () => {
-        if (!recordingId) return;
-        const targetId = recordingId;
-        // Optimistic delete -- the summary disappears immediately and
-        // only comes back if the server rejects the request.
-        const previous = summaryData;
-        setSummaryData(null);
-        // A summary GET still in flight (the recording was just opened)
-        // must not bring the deleted summary back.
-        getAbortRef.current?.abort();
-        fetchGenerationRef.current += 1;
-        setLoadState({ recordingId: targetId, status: "loaded" });
-        const deleteIsCurrent = () =>
-            shouldApplySummaryToView(recordingIdRef.current, targetId);
+    const deleteNotes = useCallback(
+        async (targetNote?: { id?: string; promptId?: string }) => {
+            if (!recordingId) return;
+            const targetId = recordingId;
+            const previousNotes = notes;
+            const previousActive = activeNoteKey;
 
-        try {
-            const response = await fetch(
-                `/api/recordings/${targetId}/summary`,
-                { method: "DELETE" },
+            const isSingleNote = Boolean(
+                targetNote?.id || targetNote?.promptId,
             );
-            if (response.ok) {
-                onSummaryChangeRef.current?.();
-                if (deleteIsCurrent()) {
-                    toast.success("Summary deleted");
-                }
+            if (isSingleNote) {
+                const remaining = notes.filter((n) =>
+                    targetNote?.promptId
+                        ? n.promptId !== targetNote.promptId
+                        : n.id !== targetNote?.id,
+                );
+                setNotes(remaining);
+                setActiveNoteKey((prev) =>
+                    prev && remaining.some((n) => n.promptId === prev)
+                        ? prev
+                        : (remaining[0]?.promptId ?? null),
+                );
             } else {
+                setNotes([]);
+                setActiveNoteKey(null);
+            }
+
+            getAbortRef.current?.abort();
+            fetchGenerationRef.current += 1;
+            setLoadState({ recordingId: targetId, status: "loaded" });
+            const deleteIsCurrent = () =>
+                shouldApplySummaryToView(recordingIdRef.current, targetId);
+
+            const params = new URLSearchParams();
+            if (targetNote?.id && targetNote.id !== targetNote.promptId) {
+                params.set("noteId", targetNote.id);
+            } else if (targetNote?.promptId) {
+                params.set("promptId", targetNote.promptId);
+            }
+            const qs = params.toString();
+
+            try {
+                const response = await fetch(
+                    `/api/recordings/${targetId}/summary${qs ? `?${qs}` : ""}`,
+                    { method: "DELETE" },
+                );
+                if (response.ok) {
+                    onSummaryChangeRef.current?.();
+                    if (deleteIsCurrent()) {
+                        toast.success(
+                            isSingleNote ? "Note deleted" : "Summary deleted",
+                        );
+                    }
+                } else {
+                    if (deleteIsCurrent()) {
+                        setNotes(previousNotes);
+                        setActiveNoteKey(previousActive);
+                        toast.error("Failed to delete summary");
+                    }
+                }
+            } catch {
                 if (deleteIsCurrent()) {
-                    setSummaryData(previous);
+                    setNotes(previousNotes);
+                    setActiveNoteKey(previousActive);
                     toast.error("Failed to delete summary");
                 }
             }
-        } catch {
-            if (deleteIsCurrent()) {
-                setSummaryData(previous);
-                toast.error("Failed to delete summary");
-            }
-        }
-    }, [recordingId, summaryData]);
+        },
+        [recordingId, notes, activeNoteKey],
+    );
+
+    const handleDeleteSummary = useCallback(() => deleteNotes(), [deleteNotes]);
+
+    const handleDeleteNote = useCallback(
+        (target: { id?: string; promptId?: string }) => deleteNotes(target),
+        [deleteNotes],
+    );
 
     /**
      * Imperative re-fetch trigger. Use after a re-transcribe call
@@ -340,7 +493,8 @@ export function useTranscriptionSummary({
         if (id) {
             bumpContentGeneration(contentGenByIdRef.current, id);
         }
-        setSummaryData(null);
+        setNotes([]);
+        setActiveNoteKey(null);
         setSummaryFetchKey((k) => k + 1);
     }, []);
 
@@ -350,6 +504,9 @@ export function useTranscriptionSummary({
     }, []);
 
     return {
+        notes,
+        activeNote,
+        selectNote: setActiveNoteKey,
         summaryData,
         summaryLoadStatus,
         retrySummaryLoad,
@@ -363,6 +520,7 @@ export function useTranscriptionSummary({
         summaryError,
         handleSummarize,
         handleDeleteSummary,
+        handleDeleteNote,
         refetchSummary,
     };
 }

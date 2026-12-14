@@ -309,6 +309,13 @@
       "when": 1797262166314,
       "tag": "0043_wise_doctor_doom",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797265952643,
+      "tag": "0044_sticky_giant_man",
+      "breakpoints": true
     }
   ]
 }

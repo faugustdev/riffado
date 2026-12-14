@@ -1,4 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
+import { nanoid } from "nanoid";
 import { db } from "@/db";
 import { aiEnhancements, recordings, transcriptions } from "@/db/schema";
 import { encryptJsonField, encryptText } from "@/lib/encryption/fields";
@@ -17,7 +18,7 @@ import type {
  */
 export type TranscriptSource = "riffado" | "plaud" | "mixed";
 
-/** Summaries stay single per recording; `source` records who produced it. */
+/** Provenance of an AI note row (`riffado` generated or `plaud` imported). */
 export type EnhancementSource = "riffado" | "plaud";
 
 export interface UpsertTranscriptionArgs {
@@ -40,6 +41,10 @@ export interface UpsertTranscriptionArgs {
 export interface UpsertEnhancementArgs {
     userId: string;
     recordingId: string;
+    /** Preset or custom prompt id. Defaults to `"plaud"` for Plaud imports, `"general"` otherwise. */
+    promptId?: string;
+    /** Human-readable note tab label; encrypted at rest. */
+    title?: string | null;
     /** Plaintext summary; this helper encrypts it at rest. */
     summary: string;
     keyPoints: string[];
@@ -56,6 +61,7 @@ export interface UpsertEnhancementArgs {
  */
 export interface UpsertResult {
     committed: boolean;
+    id?: string;
 }
 
 const RECORDING_TOMBSTONED = Symbol("recording-tombstoned");
@@ -184,8 +190,8 @@ export async function upsertTranscription(
 }
 
 /**
- * Insert-or-update the single AI summary row for `(recordingId, userId)`.
- * `source` records whether riffado generated it or it was imported from Plaud.
+ * Insert-or-update an AI note row for `(recordingId, userId, promptId)`.
+ * Distinct prompt templates coexist as separate notes on the same recording.
  */
 export async function upsertEnhancement(
     args: UpsertEnhancementArgs,
@@ -193,6 +199,8 @@ export async function upsertEnhancement(
     const {
         userId,
         recordingId,
+        promptId: rawPromptId,
+        title,
         summary,
         keyPoints,
         actionItems,
@@ -200,6 +208,10 @@ export async function upsertEnhancement(
         provider,
         model,
     } = args;
+    const promptId =
+        rawPromptId?.trim() || (source === "plaud" ? "plaud" : "general");
+
+    let noteId: string | undefined;
 
     try {
         await db.transaction(async (tx) => {
@@ -226,24 +238,30 @@ export async function upsertEnhancement(
                     and(
                         eq(aiEnhancements.recordingId, recordingId),
                         eq(aiEnhancements.userId, userId),
+                        eq(aiEnhancements.promptId, promptId),
                     ),
                 )
                 .limit(1);
 
+            const encryptedTitle = title ? encryptText(title) : null;
             const encryptedSummary = encryptText(summary);
             const encryptedKeyPoints = encryptJsonField(keyPoints);
             const encryptedActionItems = encryptJsonField(actionItems);
+            const now = new Date();
 
             if (existing) {
+                noteId = existing.id;
                 await tx
                     .update(aiEnhancements)
                     .set({
+                        title: encryptedTitle,
                         summary: encryptedSummary,
                         keyPoints: encryptedKeyPoints,
                         actionItems: encryptedActionItems,
                         provider,
                         model,
                         source,
+                        updatedAt: now,
                     })
                     .where(
                         and(
@@ -252,21 +270,26 @@ export async function upsertEnhancement(
                         ),
                     );
             } else {
+                noteId = nanoid();
                 await tx.insert(aiEnhancements).values({
+                    id: noteId,
                     recordingId,
                     userId,
+                    promptId,
+                    title: encryptedTitle,
                     summary: encryptedSummary,
                     keyPoints: encryptedKeyPoints,
                     actionItems: encryptedActionItems,
                     provider,
                     model,
                     source,
+                    updatedAt: now,
                 });
             }
 
             await tx
                 .update(recordings)
-                .set({ updatedAt: new Date() })
+                .set({ updatedAt: now })
                 .where(
                     and(
                         eq(recordings.id, recordingId),
@@ -282,5 +305,5 @@ export async function upsertEnhancement(
         throw txError;
     }
 
-    return { committed: true };
+    return { committed: true, id: noteId };
 }
