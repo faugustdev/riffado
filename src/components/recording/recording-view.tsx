@@ -19,6 +19,7 @@ import {
     transcriptOriginLabel,
 } from "@/components/recording/format";
 import { confirmDeleteRecording } from "@/components/recording/recording-actions";
+import { RecordingMindMapTab } from "@/components/recording/recording-mindmap";
 import { RecordingOverviewTab } from "@/components/recording/recording-overview";
 import { RecordingTopBar } from "@/components/recording/recording-top-bar";
 import { RecordingTranscriptTab } from "@/components/recording/recording-transcript";
@@ -38,7 +39,7 @@ import type {
 import { cn } from "@/lib/utils";
 import type { Recording } from "@/types/recording";
 
-type Tab = "overview" | "transcript";
+type Tab = "overview" | "mindmap" | "transcript";
 
 /**
  * An action a library row asked the reader to run once it shows that
@@ -163,6 +164,8 @@ export function RecordingView({
     const {
         notes,
         activeNote,
+        mindMapNote,
+        isGeneratingMindMap,
         selectNote,
         summaryData,
         summaryLoadStatus,
@@ -175,6 +178,8 @@ export function RecordingView({
         handleSummarize,
         handleDeleteSummary,
         handleDeleteNote,
+        handleGenerateMindMap,
+        handleDeleteMindMap,
     } = useTranscriptionSummary({
         recordingId: recording.id,
         transcriptionText: active?.text,
@@ -369,6 +374,7 @@ export function RecordingView({
                                     className="squircle pointer-events-none absolute top-0.75 bottom-0.75 left-0 origin-left rounded-[var(--radius-control)] bg-reader shadow-sm motion-safe:data-[ready]:transition-transform motion-safe:data-[ready]:duration-(--duration-indicator) motion-safe:data-[ready]:ease-(--ease-in-out) lg:top-auto lg:-bottom-px lg:h-0.5 lg:w-px lg:rounded-none lg:bg-strong lg:shadow-none"
                                 />
                                 <TabTrigger value="overview" label="Overview" />
+                                <TabTrigger value="mindmap" label="Mind Map" />
                                 <TabTrigger
                                     value="transcript"
                                     label="Transcript"
@@ -404,6 +410,26 @@ export function RecordingView({
                                     error={summaryError}
                                     providerState={summaryProviderState}
                                     onSummarize={() => void handleSummarize()}
+                                    transcribe={transcribe}
+                                />
+                            </TabsPrimitive.Content>
+                            <TabsPrimitive.Content
+                                value="mindmap"
+                                className={TAB_PANEL_CLASS}
+                            >
+                                <RecordingMindMapTab
+                                    recordingTitle={displayTitle(
+                                        recording.filename,
+                                    )}
+                                    hasTranscript={hasTranscript}
+                                    mindMap={mindMapNote}
+                                    isGenerating={isGeneratingMindMap}
+                                    error={summaryError}
+                                    providerState={summaryProviderState}
+                                    onGenerate={() =>
+                                        void handleGenerateMindMap()
+                                    }
+                                    onDelete={() => void handleDeleteMindMap()}
                                     transcribe={transcribe}
                                 />
                             </TabsPrimitive.Content>

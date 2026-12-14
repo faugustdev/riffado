@@ -5,7 +5,10 @@ import {
     type SummaryPrompts,
     useSummaryPrompts,
 } from "@/hooks/use-summary-prompts";
-import { getSummaryPromptLabel } from "@/lib/ai/summary-presets";
+import {
+    getSummaryPromptLabel,
+    MIND_MAP_PROMPT_ID,
+} from "@/lib/ai/summary-presets";
 import {
     addSummarizingId,
     bumpContentGeneration,
@@ -145,8 +148,11 @@ export function useTranscriptionSummary({
     prompts,
     onSummaryChange,
 }: UseTranscriptionSummaryOptions) {
-    const [notes, setNotes] = useState<SummaryNote[]>([]);
+    const [allNotes, setAllNotes] = useState<SummaryNote[]>([]);
     const [activeNoteKey, setActiveNoteKey] = useState<string | null>(null);
+    const notes = allNotes.filter((n) => n.promptId !== MIND_MAP_PROMPT_ID);
+    const mindMapNote =
+        allNotes.find((n) => n.promptId === MIND_MAP_PROMPT_ID) ?? null;
     const activeNote =
         notes.find((n) => n.promptId === activeNoteKey) ?? notes[0] ?? null;
     const summaryData: SummaryData | null = activeNote
@@ -165,8 +171,17 @@ export function useTranscriptionSummary({
     const [summarizingIds, setSummarizingIds] = useState(
         () => new Set<string>(),
     );
+    const [activePresetByRecording, setActivePresetByRecording] = useState<
+        Map<string, string>
+    >(() => new Map());
     const summarizingIdsRef = useRef(summarizingIds);
-    const isSummarizing = isSummarizingForView(recordingId, summarizingIds);
+    const isSummarizingAny = isSummarizingForView(recordingId, summarizingIds);
+    const activeJobPreset = recordingId
+        ? activePresetByRecording.get(recordingId)
+        : undefined;
+    const isGeneratingMindMap =
+        isSummarizingAny && activeJobPreset === MIND_MAP_PROMPT_ID;
+    const isSummarizing = isSummarizingAny && !isGeneratingMindMap;
     const [errorState, setErrorState] = useState<
         (SummaryError & { recordingId: string }) | null
     >(null);
@@ -206,7 +221,7 @@ export function useTranscriptionSummary({
     const getAbortRef = useRef<AbortController | null>(null);
     if (recordingId !== recordingIdRef.current) {
         recordingIdRef.current = recordingId;
-        setNotes([]);
+        setAllNotes([]);
         setActiveNoteKey(null);
     }
 
@@ -219,7 +234,7 @@ export function useTranscriptionSummary({
     if (transcriptionText !== transcriptionTextRef.current) {
         transcriptionTextRef.current = transcriptionText;
         setSummaryFetchKey((k) => k + 1);
-        setNotes([]);
+        setAllNotes([]);
         setActiveNoteKey(null);
     }
     if (
@@ -240,7 +255,7 @@ export function useTranscriptionSummary({
     // biome-ignore lint/correctness/useExhaustiveDependencies: summaryFetchKey is an intentional re-fetch trigger
     useEffect(() => {
         if (!recordingId) {
-            setNotes([]);
+            setAllNotes([]);
             setActiveNoteKey(null);
             return;
         }
@@ -266,11 +281,14 @@ export function useTranscriptionSummary({
             .then((data) => {
                 if (!isCurrent()) return;
                 const parsedNotes = normalizeNotesFromPayload(data);
-                setNotes(parsedNotes);
+                const overviewNotes = parsedNotes.filter(
+                    (n) => n.promptId !== MIND_MAP_PROMPT_ID,
+                );
+                setAllNotes(parsedNotes);
                 setActiveNoteKey((prev) =>
-                    prev && parsedNotes.some((n) => n.promptId === prev)
+                    prev && overviewNotes.some((n) => n.promptId === prev)
                         ? prev
-                        : (parsedNotes[0]?.promptId ?? null),
+                        : (overviewNotes[0]?.promptId ?? null),
                 );
                 setLoadState({ recordingId: requestedId, status: "loaded" });
             })
@@ -292,7 +310,8 @@ export function useTranscriptionSummary({
             if (summarizingIdsRef.current.has(recordingId)) return;
             const targetId = recordingId;
             const preset = presetOverride ?? summaryPreset;
-            if (presetOverride) setSummaryPreset(presetOverride);
+            const isMindMap = preset === MIND_MAP_PROMPT_ID;
+            if (presetOverride && !isMindMap) setSummaryPreset(presetOverride);
             setErrorState(null);
             const postGeneration = contentGenerationFor(
                 contentGenByIdRef.current,
@@ -313,6 +332,11 @@ export function useTranscriptionSummary({
                 targetId,
             );
             setSummarizingIds(summarizingIdsRef.current);
+            setActivePresetByRecording((prev) => {
+                const next = new Map(prev);
+                next.set(targetId, preset);
+                return next;
+            });
             try {
                 const response = await fetch(
                     `/api/recordings/${targetId}/summary`,
@@ -349,7 +373,7 @@ export function useTranscriptionSummary({
                             model: data.model,
                             source: "riffado",
                         };
-                        setNotes((prev) => {
+                        setAllNotes((prev) => {
                             const idx = prev.findIndex(
                                 (n) => n.promptId === generatedNote.promptId,
                             );
@@ -360,13 +384,19 @@ export function useTranscriptionSummary({
                             }
                             return [...prev, generatedNote];
                         });
-                        setActiveNoteKey(generatedNote.promptId);
+                        if (generatedNote.promptId !== MIND_MAP_PROMPT_ID) {
+                            setActiveNoteKey(generatedNote.promptId);
+                        }
                         if (data.promptFallback) {
                             toast.warning(
                                 "That summary style no longer exists, so your default style was used",
                             );
                         } else {
-                            toast.success("Summary generated");
+                            toast.success(
+                                isMindMap
+                                    ? "Mind map generated"
+                                    : "Summary generated",
+                            );
                         }
                     }
                 } else {
@@ -392,7 +422,11 @@ export function useTranscriptionSummary({
                         code: "NETWORK_ERROR",
                         message: "Couldn't reach the server.",
                     });
-                    toast.error("Failed to generate summary");
+                    toast.error(
+                        isMindMap
+                            ? "Failed to generate mind map"
+                            : "Failed to generate summary",
+                    );
                 }
             } finally {
                 summarizingIdsRef.current = removeSummarizingId(
@@ -400,6 +434,12 @@ export function useTranscriptionSummary({
                     targetId,
                 );
                 setSummarizingIds(summarizingIdsRef.current);
+                setActivePresetByRecording((prev) => {
+                    if (!prev.has(targetId)) return prev;
+                    const next = new Map(prev);
+                    next.delete(targetId);
+                    return next;
+                });
             }
         },
         [recordingId, summaryPreset, setSummaryPreset, summaryPromptOptions],
@@ -409,26 +449,29 @@ export function useTranscriptionSummary({
         async (targetNote?: { id?: string; promptId?: string }) => {
             if (!recordingId) return;
             const targetId = recordingId;
-            const previousNotes = notes;
+            const previousNotes = allNotes;
             const previousActive = activeNoteKey;
 
             const isSingleNote = Boolean(
                 targetNote?.id || targetNote?.promptId,
             );
             if (isSingleNote) {
-                const remaining = notes.filter((n) =>
+                const remaining = allNotes.filter((n) =>
                     targetNote?.promptId
                         ? n.promptId !== targetNote.promptId
                         : n.id !== targetNote?.id,
                 );
-                setNotes(remaining);
+                const remainingOverview = remaining.filter(
+                    (n) => n.promptId !== MIND_MAP_PROMPT_ID,
+                );
+                setAllNotes(remaining);
                 setActiveNoteKey((prev) =>
-                    prev && remaining.some((n) => n.promptId === prev)
+                    prev && remainingOverview.some((n) => n.promptId === prev)
                         ? prev
-                        : (remaining[0]?.promptId ?? null),
+                        : (remainingOverview[0]?.promptId ?? null),
                 );
             } else {
-                setNotes([]);
+                setAllNotes([]);
                 setActiveNoteKey(null);
             }
 
@@ -455,31 +498,45 @@ export function useTranscriptionSummary({
                     onSummaryChangeRef.current?.();
                     if (deleteIsCurrent()) {
                         toast.success(
-                            isSingleNote ? "Note deleted" : "Summary deleted",
+                            targetNote?.promptId === MIND_MAP_PROMPT_ID
+                                ? "Mind map deleted"
+                                : isSingleNote
+                                  ? "Note deleted"
+                                  : "Summary deleted",
                         );
                     }
                 } else {
                     if (deleteIsCurrent()) {
-                        setNotes(previousNotes);
+                        setAllNotes(previousNotes);
                         setActiveNoteKey(previousActive);
                         toast.error("Failed to delete summary");
                     }
                 }
             } catch {
                 if (deleteIsCurrent()) {
-                    setNotes(previousNotes);
+                    setAllNotes(previousNotes);
                     setActiveNoteKey(previousActive);
                     toast.error("Failed to delete summary");
                 }
             }
         },
-        [recordingId, notes, activeNoteKey],
+        [recordingId, allNotes, activeNoteKey],
     );
 
     const handleDeleteSummary = useCallback(() => deleteNotes(), [deleteNotes]);
 
     const handleDeleteNote = useCallback(
         (target: { id?: string; promptId?: string }) => deleteNotes(target),
+        [deleteNotes],
+    );
+
+    const handleGenerateMindMap = useCallback(
+        () => handleSummarize(MIND_MAP_PROMPT_ID),
+        [handleSummarize],
+    );
+
+    const handleDeleteMindMap = useCallback(
+        () => deleteNotes({ promptId: MIND_MAP_PROMPT_ID }),
         [deleteNotes],
     );
 
@@ -493,7 +550,7 @@ export function useTranscriptionSummary({
         if (id) {
             bumpContentGeneration(contentGenByIdRef.current, id);
         }
-        setNotes([]);
+        setAllNotes([]);
         setActiveNoteKey(null);
         setSummaryFetchKey((k) => k + 1);
     }, []);
@@ -506,6 +563,8 @@ export function useTranscriptionSummary({
     return {
         notes,
         activeNote,
+        mindMapNote,
+        isGeneratingMindMap,
         selectNote: setActiveNoteKey,
         summaryData,
         summaryLoadStatus,
@@ -521,6 +580,8 @@ export function useTranscriptionSummary({
         handleSummarize,
         handleDeleteSummary,
         handleDeleteNote,
+        handleGenerateMindMap,
+        handleDeleteMindMap,
         refetchSummary,
     };
 }

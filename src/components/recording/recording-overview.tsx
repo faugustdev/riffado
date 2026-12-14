@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { providerDisplayName } from "@/components/recording/format";
 import { LocalTranslateBar } from "@/components/recording/local-translate-bar";
+import { LocalTtsBar } from "@/components/recording/local-tts-bar";
 import {
     type TranscribeOptions,
     TranscribePrompt,
@@ -255,28 +256,41 @@ export function RecordingOverviewTab({
                             ) : null}
                         </div>
 
-                        <LocalTranslateBar
-                            fromLang={fromLang}
-                            toLang={toLang}
-                            onFromLangChange={setFromLang}
-                            onToLangChange={setToLang}
-                            progress={translateProgress}
-                            hasTranslation={Boolean(activeTranslation)}
-                            showingTranslated={isShowingTranslation}
-                            translatedLabel={
-                                activeTranslation
-                                    ? translationLanguageLabel(
-                                          activeTranslation.toLang,
-                                      )
-                                    : null
-                            }
-                            onTranslate={() => void handleTranslateNote()}
-                            onToggleView={setShowTranslated}
-                            onClearTranslation={() => {
-                                setTranslatedNote(null);
-                                setShowTranslated(false);
-                            }}
-                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <LocalTtsBar
+                                summary={displayedSummary}
+                                keyPoints={displayedKeyPoints}
+                                actionItems={displayedActionItems}
+                                languageHint={
+                                    isShowingTranslation && activeTranslation
+                                        ? activeTranslation.toLang
+                                        : detectedLanguage
+                                }
+                                filenameHint={summary.title || "audio-overview"}
+                            />
+                            <LocalTranslateBar
+                                fromLang={fromLang}
+                                toLang={toLang}
+                                onFromLangChange={setFromLang}
+                                onToLangChange={setToLang}
+                                progress={translateProgress}
+                                hasTranslation={Boolean(activeTranslation)}
+                                showingTranslated={isShowingTranslation}
+                                translatedLabel={
+                                    activeTranslation
+                                        ? translationLanguageLabel(
+                                              activeTranslation.toLang,
+                                          )
+                                        : null
+                                }
+                                onTranslate={() => void handleTranslateNote()}
+                                onToggleView={setShowTranslated}
+                                onClearTranslation={() => {
+                                    setTranslatedNote(null);
+                                    setShowTranslated(false);
+                                }}
+                            />
+                        </div>
                     </div>
                 ) : null}
 
