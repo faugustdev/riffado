@@ -1,4 +1,3 @@
-import { Readable } from "node:stream";
 import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
@@ -15,6 +14,7 @@ import {
 import { isStorageObjectMissingError } from "@/lib/storage/errors";
 import { createUserStorageProvider } from "@/lib/storage/factory";
 import type { ByteRange } from "@/lib/storage/types";
+import { nodeStreamToWeb } from "@/lib/storage/web-stream";
 import { getAudioMimeType } from "@/lib/utils";
 
 type IdContext = { params: Promise<{ id: string }> };
@@ -64,10 +64,6 @@ async function readAudio<T>(read: () => Promise<T>): Promise<T> {
         }
         throw error;
     }
-}
-
-function toBody(stream: Readable): ReadableStream {
-    return Readable.toWeb(stream) as ReadableStream;
 }
 
 export const GET = apiHandler<IdContext>(async (request, context) => {
@@ -151,7 +147,7 @@ export const GET = apiHandler<IdContext>(async (request, context) => {
         const stream = await readAudio(() =>
             storage.downloadStream(recording.storagePath, range),
         );
-        return new NextResponse(toBody(stream), {
+        return new NextResponse(nodeStreamToWeb(stream), {
             status: 206,
             headers: {
                 "Content-Type": contentType,
@@ -166,7 +162,7 @@ export const GET = apiHandler<IdContext>(async (request, context) => {
     const stream = await readAudio(() =>
         storage.downloadStream(recording.storagePath),
     );
-    return new NextResponse(toBody(stream), {
+    return new NextResponse(nodeStreamToWeb(stream), {
         headers: {
             "Content-Type": contentType,
             "Content-Length": fileSize.toString(),

@@ -1,10 +1,10 @@
-import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
 import { getExportJobForUser } from "@/db/queries/export-jobs";
 import { requireApiSession } from "@/lib/auth-server";
 import { env } from "@/lib/env";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
 import { createStorageProvider } from "@/lib/storage/factory";
+import { nodeStreamToWeb } from "@/lib/storage/web-stream";
 
 type IdContext = { params: Promise<{ jobId: string }> };
 
@@ -55,7 +55,7 @@ export const GET = apiHandler<IdContext>(async (request, context) => {
     }
 
     const stream = await storage.downloadStream(job.storageKey);
-    return new NextResponse(Readable.toWeb(stream) as ReadableStream, {
+    return new NextResponse(nodeStreamToWeb(stream), {
         headers: {
             "Content-Type": "application/zip",
             "Content-Disposition": `attachment; filename="${filename}"`,
