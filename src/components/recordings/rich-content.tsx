@@ -15,12 +15,22 @@ function isSafeImageSrc(src: string): boolean {
     );
 }
 
-// Inline markdown: bold, italic, inline code, strikethrough, and links.
-function renderInline(text: string, keyPrefix: string): ReactNode[] {
+function parseTimestampToSeconds(stamp: string): number {
+    return stamp
+        .split(":")
+        .reduce((total, part) => total * 60 + Number(part), 0);
+}
+
+// Inline markdown: bold, italic, inline code, strikethrough, links, and clickable timestamps.
+function renderInline(
+    text: string,
+    keyPrefix: string,
+    onPlayFrom?: (seconds: number) => void,
+): ReactNode[] {
     const nodes: ReactNode[] = [];
-    // Ordered so the first match at a position wins.
+    // Ordered so the first match at a position wins (markdown links before [mm:ss] timestamps).
     const pattern =
-        /(\*\*([^*]+)\*\*)|(~~([^~]+)~~)|(`([^`]+)`)|(\*([^*]+)\*)|(_([^_]+)_)|(\[([^\]]+)\]\(([^)]+)\))/g;
+        /(\*\*([^*]+)\*\*)|(~~([^~]+)~~)|(`([^`]+)`)|(\*([^*]+)\*)|(_([^_]+)_)|(\[([^\]]+)\]\(([^)]+)\))|(\[(\d{1,2}(?::\d{2}){1,2})\])/g;
     let last = 0;
     let m: RegExpExecArray | null;
     let i = 0;
@@ -71,6 +81,24 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
                     m[12]
                 ),
             );
+        } else if (m[14]) {
+            const stamp = m[15];
+            if (onPlayFrom) {
+                const seconds = parseTimestampToSeconds(stamp);
+                nodes.push(
+                    <button
+                        key={k}
+                        type="button"
+                        onClick={() => onPlayFrom(seconds)}
+                        aria-label={`Play from ${stamp}`}
+                        className="inline-flex items-center rounded-[var(--radius-small)] bg-accent/70 px-1.5 py-0.5 align-baseline font-mono text-[0.82em] font-medium tabular-nums text-strong transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    >
+                        {stamp}
+                    </button>,
+                );
+            } else {
+                nodes.push(m[14]);
+            }
         }
         last = pattern.lastIndex;
     }
@@ -85,11 +113,58 @@ const BULLET_RE = /^\s*[-*]\s+(.*)$/;
 const CHECK_RE = /^\s*[-*]\s+\[([ xX])\]\s+(.*)$/;
 const ORDERED_RE = /^\s*(\d+)[.)]\s+(.*)$/;
 const QUOTE_RE = /^\s*>\s?(.*)$/;
+const TABLE_SEP_CELL_RE = /^:?-{3,}:?$/;
+
+type TableAlignment = "left" | "center" | "right";
+
+function splitTableRow(line: string): string[] {
+    let trimmed = line.trim();
+    if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+    if (trimmed.endsWith("|")) trimmed = trimmed.slice(0, -1);
+    const cells: string[] = [];
+    let current = "";
+    for (let idx = 0; idx < trimmed.length; idx++) {
+        if (trimmed[idx] === "\\" && trimmed[idx + 1] === "|") {
+            current += "|";
+            idx++;
+        } else if (trimmed[idx] === "|") {
+            cells.push(current.trim());
+            current = "";
+        } else {
+            current += trimmed[idx];
+        }
+    }
+    cells.push(current.trim());
+    return cells;
+}
+
+function parseTableSeparator(line: string): TableAlignment[] | null {
+    if (!line.includes("|")) return null;
+    const cells = splitTableRow(line);
+    if (cells.length === 0) return null;
+    const alignments: TableAlignment[] = [];
+    for (const cell of cells) {
+        if (!TABLE_SEP_CELL_RE.test(cell)) return null;
+        const left = cell.startsWith(":");
+        const right = cell.endsWith(":");
+        if (left && right) alignments.push("center");
+        else if (right) alignments.push("right");
+        else alignments.push("left");
+    }
+    return alignments;
+}
+
+function alignClass(alignment: TableAlignment | undefined): string {
+    if (alignment === "center") return "text-center";
+    if (alignment === "right") return "text-right";
+    return "text-left";
+}
 
 /**
- * Render the markdown subset Plaud emits in summaries: headings, bold,
- * italic, strikethrough, inline code, bullet/ordered/checkbox lists,
- * blockquotes, horizontal rules, links, and images.
+ * Render the markdown subset emitted in summaries and rich notes: headings,
+ * bold, italic, strikethrough, inline code, bullet/ordered/checkbox lists,
+ * blockquotes, horizontal rules, GFM tables, links, images, and optional
+ * clickable `[mm:ss]` audio timestamps.
  *
  * Output is built from React elements, never `dangerouslySetInnerHTML`, so
  * every text run is auto-escaped. Image sources are restricted to
@@ -100,9 +175,11 @@ const QUOTE_RE = /^\s*>\s?(.*)$/;
 export function RichMarkdown({
     content,
     className,
+    onPlayFrom,
 }: {
     content: string;
     className?: string;
+    onPlayFrom?: (seconds: number) => void;
 }): JSX.Element {
     const lines = content.replace(/\r\n/g, "\n").split("\n");
     const blocks: ReactNode[] = [];
@@ -123,7 +200,7 @@ export function RichMarkdown({
                     key={key}
                     className="my-2 leading-relaxed first:mt-0 last:mb-0"
                 >
-                    {renderInline(para.join(" "), key)}
+                    {renderInline(para.join(" "), key, onPlayFrom)}
                 </p>,
             );
             para = [];
@@ -161,10 +238,14 @@ export function RichMarkdown({
                         {marker}
                         {marker ? (
                             <span>
-                                {renderInline(it.text, `${key}-${idx}`)}
+                                {renderInline(
+                                    it.text,
+                                    `${key}-${idx}`,
+                                    onPlayFrom,
+                                )}
                             </span>
                         ) : (
-                            renderInline(it.text, `${key}-${idx}`)
+                            renderInline(it.text, `${key}-${idx}`, onPlayFrom)
                         )}
                     </li>
                 );
@@ -195,7 +276,7 @@ export function RichMarkdown({
                     key={key}
                     className="my-2 border-l-2 border-border pl-3 italic text-muted-foreground"
                 >
-                    {renderInline(quote.join(" "), key)}
+                    {renderInline(quote.join(" "), key, onPlayFrom)}
                 </blockquote>,
             );
             quote = [];
@@ -207,11 +288,86 @@ export function RichMarkdown({
         flushQuote();
     };
 
-    for (const raw of lines) {
-        const line = raw.trimEnd();
+    for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+        const line = lines[lineIdx].trimEnd();
         if (!line.trim()) {
             flushAll();
             continue;
+        }
+
+        // GFM Markdown table: header row + separator row (+ 0 or more body rows).
+        if (line.includes("|") && lineIdx + 1 < lines.length) {
+            const alignments = parseTableSeparator(
+                lines[lineIdx + 1].trimEnd(),
+            );
+            if (alignments) {
+                const headers = splitTableRow(line);
+                if (headers.length === alignments.length) {
+                    flushAll();
+                    const rows: string[][] = [];
+                    lineIdx += 2;
+                    while (lineIdx < lines.length) {
+                        const rowLine = lines[lineIdx].trimEnd();
+                        if (!rowLine.trim() || !rowLine.includes("|")) {
+                            lineIdx -= 1;
+                            break;
+                        }
+                        rows.push(splitTableRow(rowLine));
+                        lineIdx += 1;
+                    }
+                    const key = `t${b++}`;
+                    blocks.push(
+                        <div
+                            key={key}
+                            className="my-3 overflow-x-auto rounded-[var(--radius-control)] border border-border"
+                        >
+                            <table className="w-full border-collapse text-small">
+                                <thead className="bg-surface/80">
+                                    <tr>
+                                        {headers.map((header, colIdx) => (
+                                            <th
+                                                // biome-ignore lint/suspicious/noArrayIndexKey: static table column header
+                                                key={`${key}-h-${colIdx}`}
+                                                className={`border-b border-border px-3 py-2 font-semibold text-strong ${alignClass(alignments[colIdx])}`}
+                                            >
+                                                {renderInline(
+                                                    header,
+                                                    `${key}-h-${colIdx}`,
+                                                    onPlayFrom,
+                                                )}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {rows.map((cells, rowIdx) => (
+                                        <tr
+                                            // biome-ignore lint/suspicious/noArrayIndexKey: parsed table row
+                                            key={`${key}-r-${rowIdx}`}
+                                            className="border-b border-border/70 last:border-b-0"
+                                        >
+                                            {headers.map((_, colIdx) => (
+                                                <td
+                                                    // biome-ignore lint/suspicious/noArrayIndexKey: parsed table cell
+                                                    key={`${key}-r-${rowIdx}-c-${colIdx}`}
+                                                    className={`px-3 py-2 align-top text-foreground ${alignClass(alignments[colIdx])}`}
+                                                >
+                                                    {renderInline(
+                                                        cells[colIdx] ?? "",
+                                                        `${key}-r-${rowIdx}-c-${colIdx}`,
+                                                        onPlayFrom,
+                                                    )}
+                                                </td>
+                                            ))}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>,
+                    );
+                    continue;
+                }
+            }
         }
 
         const img = line.match(IMG_RE);
@@ -249,7 +405,7 @@ export function RichMarkdown({
             flushAll();
             const level = Math.min(h[1].length, 6);
             const key = `h${b++}`;
-            const inner = renderInline(h[2], key);
+            const inner = renderInline(h[2], key, onPlayFrom);
             const cls: Record<number, string> = {
                 1: "text-xl font-bold mt-4 mb-2",
                 2: "text-lg font-semibold mt-4 mb-2",

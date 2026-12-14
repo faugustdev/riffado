@@ -1,7 +1,10 @@
 "use client";
 
+import { Check, ChevronDown, Plus, X } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { providerDisplayName } from "@/components/recording/format";
+import { LocalTranslateBar } from "@/components/recording/local-translate-bar";
 import {
     type TranscribeOptions,
     TranscribePrompt,
@@ -9,16 +12,50 @@ import {
 import type { SummaryProviderState } from "@/components/recording/types";
 import { RichMarkdown } from "@/components/recordings/rich-content";
 import { Button } from "@/components/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { StatusLine } from "@/components/ui/status-dot";
 import type {
     SummaryData,
     SummaryError,
     SummaryLoadStatus,
+    SummaryNote,
+    SummaryPromptOption,
 } from "@/hooks/use-transcription-summary";
+import { toast } from "@/lib/toast";
+import {
+    type BrowserTranslateProgress,
+    detectDefaultTranslationPair,
+    translateSummaryNoteInBrowser,
+    translationLanguageLabel,
+} from "@/lib/transcription/browser-translator";
+import { cn } from "@/lib/utils";
 
 interface Props {
     hasTranscript: boolean;
     summary: SummaryData | null;
+    /** All generated notes stored for this recording (multi-tab support). */
+    notes?: SummaryNote[];
+    /** Currently active note's promptId. */
+    activeNotePromptId?: string | null;
+    /** Switch between stored note tabs. */
+    onSelectNote?: (promptId: string) => void;
+    /** Delete a single note tab. */
+    onDeleteNote?: (target: { id?: string; promptId?: string }) => void;
+    /** Available templates (built-in rich presets + user custom prompts). */
+    promptOptions?: SummaryPromptOption[];
+    /** Generate or regenerate a specific template without overwriting others. */
+    onSummarizeWithPreset?: (presetId: string) => void;
+    /** Seeks the player to `seconds` when clicking `[mm:ss]` chapter timestamps. */
+    onPlayFrom?: (seconds: number) => void;
+    /** Detected transcript language, used to pick the default local translation pair. */
+    detectedLanguage?: string | null;
     /** Where loading the stored summary stands. */
     loadStatus: SummaryLoadStatus;
     /**
@@ -35,15 +72,30 @@ interface Props {
     transcribe: TranscribeOptions;
 }
 
+interface TranslatedNoteState {
+    noteKey: string;
+    toLang: string;
+    summary: string;
+    keyPoints: string[];
+    actionItems: string[];
+}
+
 /**
- * Overview tab: the summary at reading size, then key points and action
- * items as numbered lists. Without a summary it shows the one next step
- * (transcribe, summarize, set up a provider, or retry a failure). While
- * the stored summary loads, a skeleton holds its place.
+ * Overview tab: multi-note tabs per template, rich Markdown summary with
+ * tables and clickable `[mm:ss]` timestamps, offline browser translation,
+ * then key points and action items as numbered lists.
  */
 export function RecordingOverviewTab({
     hasTranscript,
     summary,
+    notes = [],
+    activeNotePromptId,
+    onSelectNote,
+    onDeleteNote,
+    promptOptions = [],
+    onSummarizeWithPreset,
+    onPlayFrom,
+    detectedLanguage,
     loadStatus,
     expectSummary,
     onRetryLoad,
@@ -53,7 +105,58 @@ export function RecordingOverviewTab({
     onSummarize,
     transcribe,
 }: Props) {
-    if (isSummarizing) {
+    const defaultPair = detectDefaultTranslationPair(detectedLanguage);
+    const [fromLang, setFromLang] = useState(defaultPair.from);
+    const [toLang, setToLang] = useState(defaultPair.to);
+    const [translateProgress, setTranslateProgress] =
+        useState<BrowserTranslateProgress | null>(null);
+    const [translatedNote, setTranslatedNote] =
+        useState<TranslatedNoteState | null>(null);
+    const [showTranslated, setShowTranslated] = useState(false);
+
+    useEffect(() => {
+        const next = detectDefaultTranslationPair(detectedLanguage);
+        setFromLang(next.from);
+        setToLang(next.to);
+    }, [detectedLanguage]);
+
+    const currentNoteKey = summary?.summary
+        ? `${activeNotePromptId ?? summary.promptId ?? "general"}:${summary.summary.length}:${summary.summary.slice(0, 32)}`
+        : "";
+    const activeTranslation =
+        translatedNote && translatedNote.noteKey === currentNoteKey
+            ? translatedNote
+            : null;
+    const isShowingTranslation = Boolean(activeTranslation && showTranslated);
+
+    const handleTranslateNote = async () => {
+        if (!summary?.summary || translateProgress) return;
+        setTranslateProgress({ status: "loading-model", progress: 0 });
+        try {
+            const result = await translateSummaryNoteInBrowser({
+                summary: summary.summary,
+                keyPoints: summary.keyPoints ?? [],
+                actionItems: summary.actionItems ?? [],
+                from: fromLang,
+                to: toLang,
+                onProgress: (info) => setTranslateProgress(info),
+            });
+            setTranslatedNote({
+                noteKey: currentNoteKey,
+                toLang,
+                ...result,
+            });
+            setShowTranslated(true);
+        } catch (err) {
+            toast.error(
+                err instanceof Error ? err.message : "Local translation failed",
+            );
+        } finally {
+            setTranslateProgress(null);
+        }
+    };
+
+    if (isSummarizing && notes.length === 0) {
         return (
             <StatusLine tone="working" className="text-ui text-subtle">
                 Summarizing…
@@ -62,23 +165,150 @@ export function RecordingOverviewTab({
     }
 
     if (summary?.summary) {
+        const existingPromptIds = new Set(notes.map((n) => n.promptId));
+        const activePrompt = activeNotePromptId ?? summary.promptId ?? null;
+        const displayedSummary = isShowingTranslation
+            ? (activeTranslation?.summary ?? summary.summary)
+            : summary.summary;
+        const displayedKeyPoints = isShowingTranslation
+            ? (activeTranslation?.keyPoints ?? summary.keyPoints)
+            : summary.keyPoints;
+        const displayedActionItems = isShowingTranslation
+            ? (activeTranslation?.actionItems ?? summary.actionItems)
+            : summary.actionItems;
         const facts = [
             summary.provider ? providerDisplayName(summary.provider) : null,
             summary.model,
         ].filter(Boolean);
+        const canAddNote =
+            hasTranscript &&
+            providerState !== "missing" &&
+            promptOptions.length > 0 &&
+            Boolean(onSummarizeWithPreset);
+
         return (
-            <div className="flex flex-col gap-3.5">
-                <RichMarkdown
-                    content={summary.summary}
-                    className="text-transcript text-foreground sm:text-lead"
-                />
-                <SummaryList title="Key points" items={summary.keyPoints} />
-                <SummaryList title="Action items" items={summary.actionItems} />
-                {facts.length > 0 ? (
-                    <p className="pt-3.5 text-small text-muted-foreground">
-                        Summarized with {facts.join(" · ")}
-                    </p>
+            <div className="flex flex-col gap-4">
+                {notes.length > 0 || canAddNote ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div
+                            role="tablist"
+                            aria-label="Recording notes"
+                            className="flex flex-wrap items-center gap-1.5"
+                        >
+                            {notes.map((note) => {
+                                const isSelected =
+                                    note.promptId === activePrompt ||
+                                    (!activePrompt &&
+                                        note.promptId === notes[0]?.promptId);
+                                return (
+                                    <div
+                                        key={note.promptId}
+                                        className={cn(
+                                            "squircle inline-flex items-center rounded-[var(--radius-control)] border text-small transition-colors",
+                                            isSelected
+                                                ? "border-strong/30 bg-surface text-strong shadow-xs"
+                                                : "border-border/60 bg-transparent text-subtle hover:border-border hover:bg-surface/60 hover:text-strong",
+                                        )}
+                                    >
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={isSelected}
+                                            onClick={() =>
+                                                onSelectNote?.(note.promptId)
+                                            }
+                                            className="px-2.5 py-1 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                                        >
+                                            {note.title}
+                                        </button>
+                                        {onDeleteNote && notes.length > 1 ? (
+                                            <button
+                                                type="button"
+                                                aria-label={`Delete ${note.title} note`}
+                                                title={`Delete ${note.title}`}
+                                                onClick={() =>
+                                                    onDeleteNote({
+                                                        id: note.id,
+                                                        promptId: note.promptId,
+                                                    })
+                                                }
+                                                className="mr-1 inline-flex size-5 items-center justify-center rounded-[var(--radius-small)] text-muted-foreground transition-colors hover:bg-accent hover:text-strong"
+                                            >
+                                                <X className="size-3" />
+                                            </button>
+                                        ) : null}
+                                    </div>
+                                );
+                            })}
+
+                            {canAddNote ? (
+                                <TemplatePickerMenu
+                                    promptOptions={promptOptions}
+                                    existingPromptIds={existingPromptIds}
+                                    disabled={isSummarizing}
+                                    onSelect={(id) =>
+                                        onSummarizeWithPreset?.(id)
+                                    }
+                                    label="Add note"
+                                    icon="plus"
+                                />
+                            ) : null}
+                        </div>
+
+                        <LocalTranslateBar
+                            fromLang={fromLang}
+                            toLang={toLang}
+                            onFromLangChange={setFromLang}
+                            onToLangChange={setToLang}
+                            progress={translateProgress}
+                            hasTranslation={Boolean(activeTranslation)}
+                            showingTranslated={isShowingTranslation}
+                            translatedLabel={
+                                activeTranslation
+                                    ? translationLanguageLabel(
+                                          activeTranslation.toLang,
+                                      )
+                                    : null
+                            }
+                            onTranslate={() => void handleTranslateNote()}
+                            onToggleView={setShowTranslated}
+                            onClearTranslation={() => {
+                                setTranslatedNote(null);
+                                setShowTranslated(false);
+                            }}
+                        />
+                    </div>
                 ) : null}
+
+                {isSummarizing ? (
+                    <StatusLine tone="working" className="text-ui text-subtle">
+                        Summarizing…
+                    </StatusLine>
+                ) : null}
+
+                <div className="flex flex-col gap-3.5">
+                    <RichMarkdown
+                        content={displayedSummary}
+                        onPlayFrom={onPlayFrom}
+                        className="text-transcript text-foreground sm:text-lead"
+                    />
+                    <SummaryList
+                        title="Key points"
+                        items={displayedKeyPoints}
+                    />
+                    <SummaryList
+                        title="Action items"
+                        items={displayedActionItems}
+                    />
+                    {facts.length > 0 ? (
+                        <p className="pt-3.5 text-small text-muted-foreground">
+                            Summarized with {facts.join(" · ")}
+                            {isShowingTranslation && activeTranslation
+                                ? ` · Translated locally to ${translationLanguageLabel(activeTranslation.toLang)}`
+                                : ""}
+                        </p>
+                    ) : null}
+                </div>
             </div>
         );
     }
@@ -142,10 +372,99 @@ export function RecordingOverviewTab({
     return (
         <div className="flex flex-col items-start gap-4">
             <p className="text-transcript text-subtle">No summary yet</p>
-            <Button variant="quiet" size="compact" onClick={onSummarize}>
-                Summarize
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+                <Button variant="quiet" size="compact" onClick={onSummarize}>
+                    Summarize
+                </Button>
+                {promptOptions.length > 0 && onSummarizeWithPreset ? (
+                    <TemplatePickerMenu
+                        promptOptions={promptOptions}
+                        existingPromptIds={new Set()}
+                        disabled={isSummarizing}
+                        onSelect={onSummarizeWithPreset}
+                        label="Choose template"
+                        icon="chevron"
+                    />
+                ) : null}
+            </div>
         </div>
+    );
+}
+
+function TemplatePickerMenu({
+    promptOptions,
+    existingPromptIds,
+    disabled,
+    onSelect,
+    label,
+    icon,
+}: {
+    promptOptions: SummaryPromptOption[];
+    existingPromptIds: ReadonlySet<string>;
+    disabled: boolean;
+    onSelect: (presetId: string) => void;
+    label: string;
+    icon: "plus" | "chevron";
+}) {
+    const presets = promptOptions.filter((p) => p.isPreset);
+    const customs = promptOptions.filter((p) => !p.isPreset);
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button
+                    type="button"
+                    variant="quiet"
+                    size="compact"
+                    disabled={disabled}
+                >
+                    {icon === "plus" ? <Plus className="size-3.5" /> : null}
+                    {label}
+                    {icon === "chevron" ? (
+                        <ChevronDown className="size-3.5" />
+                    ) : null}
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-60">
+                <DropdownMenuLabel>Templates</DropdownMenuLabel>
+                {presets.map((option) => (
+                    <DropdownMenuItem
+                        key={option.id}
+                        onSelect={() => onSelect(option.id)}
+                        className="flex items-center justify-between gap-2"
+                    >
+                        <span className="truncate">{option.name}</span>
+                        {existingPromptIds.has(option.id) ? (
+                            <Check
+                                aria-label="Generated"
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                            />
+                        ) : null}
+                    </DropdownMenuItem>
+                ))}
+                {customs.length > 0 ? (
+                    <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel>Custom prompts</DropdownMenuLabel>
+                        {customs.map((option) => (
+                            <DropdownMenuItem
+                                key={option.id}
+                                onSelect={() => onSelect(option.id)}
+                                className="flex items-center justify-between gap-2"
+                            >
+                                <span className="truncate">{option.name}</span>
+                                {existingPromptIds.has(option.id) ? (
+                                    <Check
+                                        aria-label="Generated"
+                                        className="size-3.5 shrink-0 text-muted-foreground"
+                                    />
+                                ) : null}
+                            </DropdownMenuItem>
+                        ))}
+                    </>
+                ) : null}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 

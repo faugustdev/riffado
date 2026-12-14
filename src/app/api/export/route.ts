@@ -60,23 +60,44 @@ export const GET = apiHandler(async (request: Request) => {
                   .from(aiEnhancements)
                   .where(eq(aiEnhancements.userId, session.user.id))
             : [];
-    // Decrypt content fields up front so each format branch can rely on
-    // plaintext. The export file is the user's plaintext data — they own
-    // it once it leaves the server. `summary` is a `text` column
-    // (encryptText); `actionItems`/`keyPoints` are `jsonb` envelopes
-    // (encryptJsonField) -- same at-rest scheme the summary API itself
-    // decrypts before returning to the client.
-    const enhancementMap = new Map(
-        userEnhancements.map((e) => [
-            e.recordingId,
-            {
-                ...e,
-                summary: decryptText(e.summary),
-                actionItems: decryptJsonField<string[]>(e.actionItems),
-                keyPoints: decryptJsonField<string[]>(e.keyPoints),
-            },
-        ]),
-    );
+    const enhancementsByRecording = new Map<
+        string,
+        Array<{
+            id: string;
+            promptId: string;
+            title: string | null;
+            summary: string | null;
+            actionItems: string[] | null;
+            keyPoints: string[] | null;
+            provider: string;
+            model: string;
+            createdAt: Date;
+            updatedAt: Date;
+        }>
+    >();
+    for (const e of userEnhancements) {
+        const list = enhancementsByRecording.get(e.recordingId) ?? [];
+        list.push({
+            id: e.id,
+            promptId: e.promptId ?? "general",
+            title: e.title ? (decryptText(e.title) ?? null) : null,
+            summary: decryptText(e.summary) ?? null,
+            actionItems: decryptJsonField<string[]>(e.actionItems),
+            keyPoints: decryptJsonField<string[]>(e.keyPoints),
+            provider: e.provider,
+            model: e.model,
+            createdAt: e.createdAt,
+            updatedAt: e.updatedAt ?? e.createdAt,
+        });
+        enhancementsByRecording.set(e.recordingId, list);
+    }
+    for (const list of enhancementsByRecording.values()) {
+        list.sort(
+            (a, b) =>
+                b.updatedAt.getTime() - a.updatedAt.getTime() ||
+                b.createdAt.getTime() - a.createdAt.getTime(),
+        );
+    }
 
     const transcriptionMap = new Map(
         userTranscriptions.map((t) => [
@@ -98,7 +119,9 @@ export const GET = apiHandler(async (request: Request) => {
         case "json":
             exportData = JSON.stringify(
                 decryptedRecordings.map((recording) => {
-                    const enhancement = enhancementMap.get(recording.id);
+                    const notes =
+                        enhancementsByRecording.get(recording.id) ?? [];
+                    const enhancement = notes[0];
                     return {
                         id: recording.id,
                         filename: recording.filename,
@@ -109,11 +132,24 @@ export const GET = apiHandler(async (request: Request) => {
                             transcriptionMap.get(recording.id)?.text || null,
                         summary: enhancement
                             ? {
+                                  promptId: enhancement.promptId,
+                                  title: enhancement.title,
                                   summary: enhancement.summary,
                                   actionItems: enhancement.actionItems,
                                   keyPoints: enhancement.keyPoints,
                               }
                             : null,
+                        notes: notes.map((note) => ({
+                            id: note.id,
+                            promptId: note.promptId,
+                            title: note.title,
+                            summary: note.summary,
+                            actionItems: note.actionItems,
+                            keyPoints: note.keyPoints,
+                            provider: note.provider,
+                            model: note.model,
+                            createdAt: note.createdAt,
+                        })),
                     };
                 }),
                 null,

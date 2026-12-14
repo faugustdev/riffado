@@ -2,13 +2,19 @@ export type SummaryPreset =
     | "general"
     | "meeting-notes"
     | "key-points"
-    | "action-items";
+    | "action-items"
+    | "chapters-timeline"
+    | "decisions-matrix"
+    | "lecture-notes"
+    | "interview-notes"
+    | "one-on-one";
 
 export interface SummaryPromptConfig {
     id: SummaryPreset;
     name: string;
     description: string;
     prompt: string;
+    richMarkdown?: boolean;
 }
 
 export interface CustomSummaryPrompt {
@@ -93,6 +99,106 @@ Respond in the following JSON format (no markdown, no code fences):
 }
 
 If there are no action items, return an empty array but still provide a summary.
+
+Transcription:
+{transcription}`,
+    },
+    "chapters-timeline": {
+        id: "chapters-timeline",
+        name: "Chapters & Timeline",
+        description:
+            "Chronological chapters with clickable [mm:ss] timestamps and topic summaries",
+        richMarkdown: true,
+        prompt: `Break this audio transcription into chronological chapters with clear section headings, concise executive overview, and clickable timestamps in [mm:ss] format whenever timestamps appear in the transcription.
+
+Respond in valid JSON (no outer code fences). Put rich Markdown inside the "summary" string (using ## headings, bullet lists, bold emphasis, and [mm:ss] timestamps from the transcription):
+{
+  "summary": "## Executive Overview\\n\\nBrief 2-3 sentence synthesis.\\n\\n## Chapters\\n\\n### [00:00] Chapter Title\\n- Key topic covered\\n- Notable detail or quote\\n\\n### [05:20] Next Chapter\\n- Key topic covered",
+  "keyPoints": ["main takeaway 1", "main takeaway 2"],
+  "actionItems": ["concrete follow-up if any"]
+}
+
+Use only timestamps that appear in the transcription (never invent timestamps if none are present). If there are no action items, return an empty array.
+
+Transcription:
+{transcription}`,
+    },
+    "decisions-matrix": {
+        id: "decisions-matrix",
+        name: "Decisions & Risks",
+        description:
+            "Markdown tables of decisions, owners, open questions, and risks",
+        richMarkdown: true,
+        prompt: `Analyze this recording and extract an executive summary plus Markdown tables for Decisions Made and Risks / Open Questions.
+
+Respond in valid JSON (no outer code fences). Put rich Markdown (including GFM pipe tables) inside the "summary" string:
+{
+  "summary": "## Overview\\n\\nConcise summary of the discussion.\\n\\n## Decisions\\n\\n| Decision | Owner | Rationale |\\n| --- | --- | --- |\\n| ... | ... | ... |\\n\\n## Risks & Open Questions\\n\\n| Item | Impact | Next Step / Mitigation |\\n| --- | --- | --- |\\n| ... | ... | ... |",
+  "keyPoints": ["key finding 1", "key finding 2"],
+  "actionItems": ["owner: concrete next step"]
+}
+
+If a table has no entries from the transcript, note "None mentioned" instead of inventing facts. Cite [mm:ss] timestamps when available.
+
+Transcription:
+{transcription}`,
+    },
+    "lecture-notes": {
+        id: "lecture-notes",
+        name: "Lecture / Class Notes",
+        description:
+            "Structured study guide with concepts, glossary table, examples, and review questions",
+        richMarkdown: true,
+        prompt: `Turn this recording into clear, well-structured study notes suitable for review.
+
+Respond in valid JSON (no outer code fences). Put rich Markdown inside the "summary" string:
+{
+  "summary": "## Topic Overview\\n\\nHigh-level summary of the lecture or talk.\\n\\n## Core Concepts\\n\\n### 1. Concept Name [mm:ss]\\n- Clear explanation\\n- Concrete example mentioned\\n\\n## Key Terms & Definitions\\n\\n| Term | Definition / Context |\\n| --- | --- |\\n| ... | ... |\\n\\n## Review Questions\\n\\n1. Question to test understanding\\n2. Question to test understanding",
+  "keyPoints": ["core concept 1", "core concept 2"],
+  "actionItems": ["assigned reading, homework, or follow-up topic"]
+}
+
+Include [mm:ss] timestamps from the transcription where helpful. Do not invent facts outside the transcript.
+
+Transcription:
+{transcription}`,
+    },
+    "interview-notes": {
+        id: "interview-notes",
+        name: "Interview Notes",
+        description:
+            "Structured interview debrief with themes, notable quotes, and evaluation table",
+        richMarkdown: true,
+        prompt: `Summarize this interview or user research conversation into a structured debrief.
+
+Respond in valid JSON (no outer code fences). Put rich Markdown inside the "summary" string:
+{
+  "summary": "## Context & Participant\\n\\nWho spoke and the purpose of the interview.\\n\\n## Themes & Highlights\\n\\n### Theme 1 [mm:ss]\\n- Summary of insights\\n> Notable direct quote or paraphrase\\n\\n## Summary Matrix\\n\\n| Area | Observation | Signal |\\n| --- | --- | --- |\\n| ... | ... | ... |",
+  "keyPoints": ["key insight 1", "key insight 2"],
+  "actionItems": ["follow-up question or next step"]
+}
+
+Include [mm:ss] timestamps when present in the transcript. Stay strictly grounded in what was said.
+
+Transcription:
+{transcription}`,
+    },
+    "one-on-one": {
+        id: "one-on-one",
+        name: "1-on-1 Check-in",
+        description:
+            "Progress, blockers, feedback, and agreements table from a 1-on-1",
+        richMarkdown: true,
+        prompt: `Create structured 1-on-1 check-in notes covering progress, blockers, feedback, and agreements.
+
+Respond in valid JSON (no outer code fences). Put rich Markdown inside the "summary" string:
+{
+  "summary": "## Progress & Wins\\n- ...\\n\\n## Blockers & Challenges\\n- ...\\n\\n## Feedback & Alignment\\n- ...\\n\\n## Agreements\\n\\n| Commitment | Owner | Timing |\\n| --- | --- | --- |\\n| ... | ... | ... |",
+  "keyPoints": ["key update 1", "key alignment 2"],
+  "actionItems": ["follow-up action with owner"]
+}
+
+Include [mm:ss] timestamps when available. Only include items grounded in the transcript.
 
 Transcription:
 {transcription}`,
@@ -203,6 +309,29 @@ export function getSummaryPromptById(
 
     const custom = config.customPrompts.find((p) => p.id === id);
     return custom?.prompt || null;
+}
+
+/** Human-readable tab label for a preset id or custom prompt id. */
+export function getSummaryPromptLabel(
+    id: string | null | undefined,
+    config?: SummaryPromptConfiguration,
+): string {
+    if (!id) return "Summary";
+    if (id === "plaud") return "Plaud Summary";
+    if (id in SUMMARY_PRESETS) {
+        return SUMMARY_PRESETS[id as SummaryPreset].name;
+    }
+    const custom = config?.customPrompts.find((p) => p.id === id);
+    if (custom?.name) return custom.name;
+    return "Summary";
+}
+
+/** True when a preset expects rich Markdown formatting inside its summary field. */
+export function isRichMarkdownPreset(id: string): boolean {
+    if (id in SUMMARY_PRESETS) {
+        return Boolean(SUMMARY_PRESETS[id as SummaryPreset].richMarkdown);
+    }
+    return false;
 }
 
 /**

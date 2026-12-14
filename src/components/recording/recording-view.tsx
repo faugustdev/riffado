@@ -161,6 +161,9 @@ export function RecordingView({
     const hasTranscript = Boolean(active?.text);
 
     const {
+        notes,
+        activeNote,
+        selectNote,
         summaryData,
         summaryLoadStatus,
         retrySummaryLoad,
@@ -171,6 +174,7 @@ export function RecordingView({
         summaryError,
         handleSummarize,
         handleDeleteSummary,
+        handleDeleteNote,
     } = useTranscriptionSummary({
         recordingId: recording.id,
         transcriptionText: active?.text,
@@ -377,6 +381,20 @@ export function RecordingView({
                                 <RecordingOverviewTab
                                     hasTranscript={hasTranscript}
                                     summary={summaryData}
+                                    notes={notes}
+                                    activeNotePromptId={
+                                        activeNote?.promptId ?? null
+                                    }
+                                    onSelectNote={selectNote}
+                                    onDeleteNote={(target) =>
+                                        void handleDeleteNote(target)
+                                    }
+                                    promptOptions={summaryPromptOptions}
+                                    onSummarizeWithPreset={(preset) =>
+                                        void handleSummarize(preset)
+                                    }
+                                    onPlayFrom={playFrom}
+                                    detectedLanguage={active?.language ?? null}
                                     loadStatus={summaryLoadStatus}
                                     expectSummary={
                                         recording.hasSummary === true
