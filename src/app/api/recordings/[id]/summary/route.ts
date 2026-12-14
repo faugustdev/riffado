@@ -97,24 +97,31 @@ export const GET = apiHandler<IdContext>(async (request, context) => {
         return NextResponse.json({ summary: null, notes: [] });
     }
 
-    const notes = enhancements.map((e) => {
-        const decryptedTitle = e.title ? decryptText(e.title) : null;
-        return {
-            id: e.id,
-            promptId: e.promptId || "general",
-            title:
-                decryptedTitle ||
-                getSummaryPromptLabel(e.promptId || "general"),
-            summary: decryptText(e.summary),
-            keyPoints: decryptJsonField<string[]>(e.keyPoints) ?? [],
-            actionItems: decryptJsonField<string[]>(e.actionItems) ?? [],
-            provider: e.provider,
-            model: e.model,
-            source: e.source,
-            createdAt: e.createdAt,
-            updatedAt: e.updatedAt,
-        };
-    });
+    const notes = enhancements
+        .map((e) => {
+            const decryptedTitle = e.title ? decryptText(e.title) : null;
+            const decryptedSummary = decryptText(e.summary)?.trim() || "";
+            return {
+                id: e.id,
+                promptId: e.promptId || "general",
+                title:
+                    decryptedTitle ||
+                    getSummaryPromptLabel(e.promptId || "general"),
+                summary: decryptedSummary,
+                keyPoints: decryptJsonField<string[]>(e.keyPoints) ?? [],
+                actionItems: decryptJsonField<string[]>(e.actionItems) ?? [],
+                provider: e.provider,
+                model: e.model,
+                source: e.source,
+                createdAt: e.createdAt,
+                updatedAt: e.updatedAt,
+            };
+        })
+        .filter((n) => n.summary.length > 0);
+
+    if (notes.length === 0) {
+        return NextResponse.json({ summary: null, notes: [] });
+    }
 
     const primary = notes[0];
     return NextResponse.json({

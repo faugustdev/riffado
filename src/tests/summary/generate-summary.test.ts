@@ -49,6 +49,7 @@ vi.mock("openai", () => {
 import { db } from "@/db";
 import { ErrorCode } from "@/lib/errors";
 import { generateSummaryForRecording } from "@/lib/summary/generate-summary";
+import { upsertEnhancement } from "@/lib/transcription/persist";
 
 const userId = "user-1";
 const recordingId = "rec-1";
@@ -167,5 +168,43 @@ describe("generateSummaryForRecording -- enhancement provider exclusion", () => 
             code: ErrorCode.AI_PROVIDER_NOT_CONFIGURED,
         });
         expect(chatCompletionsCreate).not.toHaveBeenCalled();
+    });
+
+    it("allocates 16000 max_tokens for reasoning models like MiniMax-M4 and rejects empty responses without persisting", async () => {
+        mockLookups([
+            {
+                id: "creds-mm",
+                provider: "OpenAI",
+                apiKey: "enc-mm",
+                baseUrl: "https://api.minimax.io/v1",
+                defaultModel: "MiniMax-M4",
+                isDefaultEnhancement: true,
+                createdAt: new Date("2026-01-01"),
+            },
+        ]);
+
+        chatCompletionsCreate.mockResolvedValueOnce({
+            choices: [
+                {
+                    finish_reason: "length",
+                    message: { content: "" },
+                },
+            ],
+        });
+
+        await expect(
+            generateSummaryForRecording(userId, recordingId, {
+                presetId: "lecture-notes",
+            }),
+        ).rejects.toMatchObject({
+            code: ErrorCode.UPSTREAM_BAD_RESPONSE,
+            statusCode: 502,
+        });
+
+        const payload = chatCompletionsCreate.mock.calls[0][0] as {
+            max_tokens?: number;
+        };
+        expect(payload.max_tokens).toBe(16_000);
+        expect(upsertEnhancement).not.toHaveBeenCalled();
     });
 });

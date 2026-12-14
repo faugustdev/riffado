@@ -70,6 +70,29 @@ function bucketLength(chars: number): string {
     return "very_long";
 }
 
+const REASONING_MODEL_PATTERNS = [
+    /^minimax-m/i,
+    /^glm-4\.5/i,
+    /^glm-5/i,
+    /^mimo-/i,
+    /^deepseek-r1/i,
+    /^deepseek-reasoner/i,
+    /^qwen3/i,
+    /^qwq/i,
+    /^o[134](?:-|$)/i,
+    /^gpt-5/i,
+];
+
+function isReasoningModel(model: string): boolean {
+    const trimmed = model.trim();
+    return REASONING_MODEL_PATTERNS.some((re) => re.test(trimmed));
+}
+
+function resolveSummaryMaxTokens(model: string, richMarkdown: boolean): number {
+    if (isReasoningModel(model)) return 16_000;
+    return richMarkdown ? 8_000 : 4_096;
+}
+
 /**
  * Generate (or regenerate) a summary for a recording and persist it via
  * the shared `upsertEnhancement` tombstone-aware upsert. Shared by the
@@ -247,13 +270,22 @@ export async function generateSummaryForRecording(
                 { role: "user", content: prompt },
             ],
             temperature: 0.5,
-            maxTokens: richMarkdown ? 4000 : 2500,
+            maxTokens: resolveSummaryMaxTokens(model, richMarkdown),
         }),
     );
 
+    const choice = response.choices[0];
     const rawContent = stripReasoningTags(
-        response.choices[0]?.message?.content?.trim() || "",
+        choice?.message?.content?.trim() || "",
     );
+
+    if (!rawContent) {
+        const message =
+            choice?.finish_reason === "length"
+                ? "The AI model ran out of output tokens before writing the summary. Try again or use a shorter template."
+                : "The AI provider returned an empty summary. Please try again.";
+        throw new AppError(ErrorCode.UPSTREAM_BAD_RESPONSE, message, 502);
+    }
 
     let summary = "";
     let keyPoints: string[] = [];

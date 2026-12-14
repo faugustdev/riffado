@@ -206,8 +206,8 @@ export function RecordingOverviewTab({
                                         className={cn(
                                             "squircle inline-flex items-center rounded-[var(--radius-control)] border text-small transition-colors",
                                             isSelected
-                                                ? "border-strong/20 bg-surface text-strong shadow-xs"
-                                                : "border-transparent bg-transparent text-subtle hover:bg-surface/60 hover:text-strong",
+                                                ? "border-strong/30 bg-surface text-strong shadow-xs"
+                                                : "border-border/60 bg-transparent text-subtle hover:border-border hover:bg-surface/60 hover:text-strong",
                                         )}
                                     >
                                         <button
