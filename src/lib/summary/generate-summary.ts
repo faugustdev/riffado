@@ -19,6 +19,7 @@ import {
     getSummaryPromptById,
     getSummaryPromptLabel,
     isRichMarkdownPreset,
+    MIND_MAP_PROMPT_ID,
     type SummaryPromptConfiguration,
 } from "@/lib/ai/summary-presets";
 import { decrypt } from "@/lib/encryption";
@@ -307,6 +308,19 @@ export async function generateSummaryForRecording(
             : [];
     } catch {
         summary = rawContent;
+    }
+
+    if (usedPromptId === MIND_MAP_PROMPT_ID) {
+        summary = summary
+            .replace(/^```(?:markdown|md)?\s*/i, "")
+            .replace(/\s*```$/i, "")
+            .trim();
+        if (summary && !/^#\s+/m.test(summary)) {
+            const title = decryptText(recording.filename)
+                .replace(/\.[^.]+$/, "")
+                .trim();
+            summary = `# ${title || "Mind Map"}\n\n${summary}`;
+        }
     }
 
     const noteTitle = getSummaryPromptLabel(usedPromptId, promptConfig);

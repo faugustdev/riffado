@@ -2,7 +2,10 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { aiEnhancements, recordings } from "@/db/schema";
-import { getSummaryPromptLabel } from "@/lib/ai/summary-presets";
+import {
+    getSummaryPromptLabel,
+    MIND_MAP_PROMPT_ID,
+} from "@/lib/ai/summary-presets";
 import { requireApiSession } from "@/lib/auth-server";
 import { DEMO_SUMMARIES, isDemoRecordingId } from "@/lib/demo/fixtures";
 import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
@@ -123,7 +126,8 @@ export const GET = apiHandler<IdContext>(async (request, context) => {
         return NextResponse.json({ summary: null, notes: [] });
     }
 
-    const primary = notes[0];
+    const primary =
+        notes.find((n) => n.promptId !== MIND_MAP_PROMPT_ID) ?? notes[0];
     return NextResponse.json({
         id: primary.id,
         promptId: primary.promptId,

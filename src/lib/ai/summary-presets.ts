@@ -299,10 +299,35 @@ export function getAiOutputLanguageDirective(
     return `IMPORTANT: Write all natural-language output in ${match.label}, regardless of the transcription's language. Keep any JSON keys in English exactly as specified.`;
 }
 
+export const MIND_MAP_PROMPT_ID = "mind-map";
+
+export const MIND_MAP_PROMPT = `Create a clear, concise hierarchical mind map of this audio transcription in Markdown format for visualization with Markmap.
+
+Rules:
+- Start with a single level-1 heading (# Title) summarizing the central topic in 3-8 words.
+- Use 4 to 7 level-2 headings (## Main Theme) for the primary branches.
+- Under each branch, use level-3 headings (### Subtopic) or concise bullet points (- Short key idea) of 3 to 10 words each.
+- Keep every node short and scannable (no long paragraphs, no Markdown tables, no code blocks).
+- Include [mm:ss] timestamps on main branches when timestamps appear in the transcription.
+- Stay strictly grounded in the transcription and keep the total mind map concise (under 60 nodes).
+
+Respond in valid JSON (no outer code fences) placing the hierarchical Markdown inside the "summary" field:
+{
+  "summary": "# Central Topic\\n\\n## Main Branch 1 [00:00]\\n- Key idea A\\n- Key idea B\\n\\n## Main Branch 2 [08:15]\\n### Subtopic\\n- Supporting point",
+  "keyPoints": [],
+  "actionItems": []
+}
+
+Transcription:
+{transcription}`;
+
 export function getSummaryPromptById(
     id: string,
     config: SummaryPromptConfiguration,
 ): string | null {
+    if (id === MIND_MAP_PROMPT_ID) {
+        return MIND_MAP_PROMPT;
+    }
     if (id in SUMMARY_PRESETS) {
         return SUMMARY_PRESETS[id as SummaryPreset].prompt;
     }
@@ -317,6 +342,7 @@ export function getSummaryPromptLabel(
     config?: SummaryPromptConfiguration,
 ): string {
     if (!id) return "Summary";
+    if (id === MIND_MAP_PROMPT_ID) return "Mind Map";
     if (id === "plaud") return "Plaud Summary";
     if (id in SUMMARY_PRESETS) {
         return SUMMARY_PRESETS[id as SummaryPreset].name;
@@ -328,6 +354,7 @@ export function getSummaryPromptLabel(
 
 /** True when a preset expects rich Markdown formatting inside its summary field. */
 export function isRichMarkdownPreset(id: string): boolean {
+    if (id === MIND_MAP_PROMPT_ID) return true;
     if (id in SUMMARY_PRESETS) {
         return Boolean(SUMMARY_PRESETS[id as SummaryPreset].richMarkdown);
     }
