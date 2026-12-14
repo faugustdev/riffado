@@ -348,6 +348,8 @@ export const transcriptions = pgTable(
             .notNull()
             .references(() => users.id, { onDelete: "cascade" }),
         text: text("text").notNull(),
+        segments: jsonb("segments"),
+        speakerNames: jsonb("speaker_names"),
         detectedLanguage: varchar("detected_language", { length: 10 }), // ISO 639-1 language code detected by Whisper
         transcriptionType: varchar("transcription_type", { length: 10 })
             .notNull()

@@ -1,72 +1,94 @@
 /// <reference lib="webworker" />
 
-import { type PipelineType, pipeline } from "@xenova/transformers";
+import { type ProgressInfo, SpeechToText } from "runonweb/stt";
 
-type Pipe = Awaited<ReturnType<typeof pipeline>>;
+const engines = new Map<string, SpeechToText>();
 
-const pipelines = new Map<string, Pipe>();
-
-async function getTranscriber(model: string): Promise<Pipe> {
-    const cached = pipelines.get(model);
+function getEngine(model: string, language?: string): SpeechToText {
+    const key = `${model}:${language ?? "auto"}`;
+    const cached = engines.get(key);
     if (cached) {
         return cached;
     }
 
-    const pipe = await pipeline(
-        "automatic-speech-recognition" as PipelineType,
+    const stt = new SpeechToText({
         model,
-        {
-            revision: "main",
-            progress_callback: (data: { status?: string }) => {
-                if (data?.status === "progress") {
-                    self.postMessage({
-                        type: "progress",
-                        status: "loading-model",
-                    });
-                }
-            },
+        device: "auto",
+        ...(language ? { language } : {}),
+        onProgress: (info: ProgressInfo) => {
+            if (info.status === "transcribing") {
+                self.postMessage({
+                    type: "progress",
+                    status: "transcribing",
+                });
+            } else if (
+                info.status === "initiate" ||
+                info.status === "download" ||
+                info.status === "progress" ||
+                info.status === "loading"
+            ) {
+                self.postMessage({
+                    type: "progress",
+                    status: "loading-model",
+                    progress:
+                        typeof info.progress === "number"
+                            ? Math.round(info.progress)
+                            : undefined,
+                });
+            }
         },
-    );
-    pipelines.set(model, pipe);
-    return pipe;
+    });
+    engines.set(key, stt);
+    return stt;
 }
 
 self.addEventListener("message", async (event: MessageEvent) => {
-    const { type, samples, model } = event.data ?? {};
+    const { type, samples, model, language } = event.data ?? {};
 
     if (type !== "transcribe") {
         return;
     }
 
     try {
-        const pipe = await getTranscriber(model);
+        const stt = getEngine(
+            String(model || "onnx-community/whisper-base"),
+            typeof language === "string" && language.trim()
+                ? language.trim()
+                : undefined,
+        );
 
-        self.postMessage({ type: "progress", status: "transcribing" });
-
-        type TranscriberResult = {
-            text: string;
-            chunks?: { language?: string }[];
-        };
-
-        type Transcriber = (
-            input: Float32Array,
-            options: {
-                return_timestamps: boolean;
-                chunk_length_s: number;
-                stride_length_s: number;
-            },
-        ) => Promise<TranscriberResult>;
-
-        const result = await (pipe as Transcriber)(samples as Float32Array, {
-            return_timestamps: false,
-            chunk_length_s: 30,
-            stride_length_s: 5,
+        await stt.load();
+        self.postMessage({
+            type: "progress",
+            status: "transcribing",
+            device: stt.device,
         });
+
+        const result = await stt.transcribe(samples as Float32Array, {
+            timestamps: "segment",
+            task: "transcribe",
+            onPartial: (partial: string) => {
+                self.postMessage({ type: "partial", text: partial });
+            },
+        });
+
+        const segments = result.chunks
+            .map((chunk) => ({
+                start: chunk.start,
+                end: chunk.end,
+                text: chunk.text.trim(),
+            }))
+            .filter((seg) => seg.text.length > 0);
 
         self.postMessage({
             type: "complete",
-            text: result.text,
-            detectedLanguage: result.chunks?.[0]?.language ?? null,
+            text: result.text.trim(),
+            segments,
+            detectedLanguage:
+                typeof language === "string" && language.trim()
+                    ? language.trim()
+                    : null,
+            device: stt.device,
         });
     } catch (error) {
         self.postMessage({

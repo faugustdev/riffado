@@ -31,6 +31,10 @@ import type {
 import { RecordingTitle } from "@/components/recordings/recording-title";
 import type { SummaryPrompts } from "@/hooks/use-summary-prompts";
 import { useTranscriptionSummary } from "@/hooks/use-transcription-summary";
+import type {
+    SpeakerNameMap,
+    TranscriptSegment,
+} from "@/lib/transcription/segments";
 import { cn } from "@/lib/utils";
 import type { Recording } from "@/types/recording";
 
@@ -120,8 +124,40 @@ export function RecordingView({
 }: RecordingViewProps) {
     const confirm = useConfirm();
     const [activeSource, setActiveSource] = useState<string | undefined>();
+    const [transcriptPatch, setTranscriptPatch] = useState<{
+        recordingId: string;
+        source: string;
+        text?: string;
+        segments?: TranscriptSegment[] | null;
+        speakerNames?: SpeakerNameMap;
+    } | null>(null);
+    const [playbackTime, setPlaybackTime] = useState(0);
+
+    const effectiveTranscripts =
+        transcriptPatch && transcriptPatch.recordingId === recording.id
+            ? transcripts.map((t) =>
+                  t.source === transcriptPatch.source
+                      ? {
+                            ...t,
+                            ...(transcriptPatch.text !== undefined
+                                ? { text: transcriptPatch.text }
+                                : {}),
+                            ...(transcriptPatch.segments !== undefined
+                                ? { segments: transcriptPatch.segments }
+                                : {}),
+                            ...(transcriptPatch.speakerNames !== undefined
+                                ? {
+                                      speakerNames:
+                                          transcriptPatch.speakerNames,
+                                  }
+                                : {}),
+                        }
+                      : t,
+              )
+            : transcripts;
     const active =
-        transcripts.find((t) => t.source === activeSource) ?? transcripts[0];
+        effectiveTranscripts.find((t) => t.source === activeSource) ??
+        effectiveTranscripts[0];
     const hasTranscript = Boolean(active?.text);
 
     const {
@@ -157,6 +193,8 @@ export function RecordingView({
         setTab(defaultTab);
         setRenaming(false);
         setActiveSource(undefined);
+        setTranscriptPatch(null);
+        setPlaybackTime(0);
     }
 
     const requestDelete = () => {
@@ -192,6 +230,7 @@ export function RecordingView({
         isTranscribing,
         browserPhase,
         browserBusy: browser.isRunning,
+        browserPartialText: browser.partialTextFor?.(recording.id) ?? null,
         providerState: transcriptionProviderState,
         onTranscribe,
         onTranscribeInBrowser: () => void browser.start(recording.id),
@@ -355,10 +394,25 @@ export function RecordingView({
                                 className={TAB_PANEL_CLASS}
                             >
                                 <RecordingTranscriptTab
-                                    transcripts={transcripts}
+                                    recordingId={recording.id}
+                                    transcripts={effectiveTranscripts}
                                     active={active}
                                     onSelectSource={setActiveSource}
                                     onPlayFrom={playFrom}
+                                    currentTime={playbackTime}
+                                    onTranscriptUpdated={(patch) => {
+                                        setTranscriptPatch((prev) =>
+                                            prev &&
+                                            prev.recordingId === recording.id &&
+                                            prev.source === patch.source
+                                                ? { ...prev, ...patch }
+                                                : {
+                                                      recordingId: recording.id,
+                                                      ...patch,
+                                                  },
+                                        );
+                                        onTranscribeComplete();
+                                    }}
                                     {...transcribe}
                                 />
                             </TabsPrimitive.Content>
@@ -378,6 +432,7 @@ export function RecordingView({
                             initialAutoPlayNext={player.initialAutoPlayNext}
                             scrubberStyle={player.scrubberStyle}
                             onEnded={player.onEnded}
+                            onTimeUpdate={setPlaybackTime}
                             className="pointer-events-auto mx-auto max-w-2xl"
                         />
                     </div>

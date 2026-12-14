@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import { fetchTranscription } from "@/lib/transcription/fetch";
+import type { TranscriptSegment } from "@/lib/transcription/segments";
 
 const DEFAULT_BASE_URL = "https://api.elevenlabs.io/v1";
 const OFFICIAL_ELEVENLABS_ORIGINS = [
@@ -124,6 +125,8 @@ const elevenLabsWordSchema = z.object({
     text: z.string().max(1024),
     type: z.enum(["word", "spacing", "audio_event"]).optional(),
     speaker_id: z.string().max(128).nullable().optional(),
+    start: z.number().finite().min(0).optional(),
+    end: z.number().finite().min(0).optional(),
 });
 
 const elevenLabsTranscriptionResponseSchema = z.object({
@@ -160,6 +163,7 @@ export interface ElevenLabsTranscribeResult {
     detectedLanguage: string | null;
     /** Distinct speakers found. 0 when diarization was off or none detected. */
     speakerCount: number;
+    segments?: TranscriptSegment[];
 }
 
 export const ELEVENLABS_HOSTED_BASE_URL_MESSAGE =
@@ -266,9 +270,15 @@ function flattenWordText(text: string): string {
 function formatDiarizedText(words: ElevenLabsWord[]): {
     text: string;
     speakerCount: number;
+    segments: TranscriptSegment[];
 } {
     const speakerNumbers = new Map<string, number>();
-    const lines: { speaker: number; text: string }[] = [];
+    const lines: {
+        speaker: number;
+        text: string;
+        start: number | null;
+        end: number | null;
+    }[] = [];
 
     for (const word of words) {
         if (word.type === "audio_event") continue;
@@ -282,6 +292,7 @@ function formatDiarizedText(words: ElevenLabsWord[]): {
                     .join("")
                     .trim(),
                 speakerCount: 0,
+                segments: [],
             };
         }
 
@@ -294,17 +305,42 @@ function formatDiarizedText(words: ElevenLabsWord[]): {
         const last = lines.at(-1);
         if (last && last.speaker === speakerNumber) {
             last.text += wordText;
+            if (typeof word.end === "number") {
+                last.end = Math.max(last.end ?? word.end, word.end);
+            }
+            if (last.start === null && typeof word.start === "number") {
+                last.start = word.start;
+            }
         } else {
-            lines.push({ speaker: speakerNumber, text: wordText });
+            lines.push({
+                speaker: speakerNumber,
+                text: wordText,
+                start: typeof word.start === "number" ? word.start : null,
+                end:
+                    typeof word.end === "number"
+                        ? word.end
+                        : typeof word.start === "number"
+                          ? word.start
+                          : null,
+            });
         }
     }
 
-    const text = lines
-        .filter((line) => line.text.trim() !== "")
+    const nonEmpty = lines.filter((line) => line.text.trim() !== "");
+    const text = nonEmpty
         .map((line) => `Speaker ${line.speaker}: ${line.text.trim()}`)
         .join("\n");
+    const hasTimestamps = nonEmpty.some((line) => line.start !== null);
+    const segments: TranscriptSegment[] = hasTimestamps
+        ? nonEmpty.map((line) => ({
+              speaker: `Speaker ${line.speaker}`,
+              start: line.start ?? 0,
+              end: Math.max(line.start ?? 0, line.end ?? line.start ?? 0),
+              text: line.text.trim(),
+          }))
+        : [];
 
-    return { text, speakerCount: speakerNumbers.size };
+    return { text, speakerCount: speakerNumbers.size, segments };
 }
 
 async function discardResponseBody(response: Response): Promise<void> {
@@ -550,10 +586,14 @@ export async function elevenLabsTranscribe(
     });
 
     const words = response.words ?? [];
-    const { text, speakerCount } =
+    const { text, speakerCount, segments } =
         diarize && words.length > 0
             ? formatDiarizedText(words)
-            : { text: (response.text ?? "").trim(), speakerCount: 0 };
+            : {
+                  text: (response.text ?? "").trim(),
+                  speakerCount: 0,
+                  segments: [] as TranscriptSegment[],
+              };
 
     if (!text) {
         throw new Error(
@@ -565,5 +605,6 @@ export async function elevenLabsTranscribe(
         text,
         detectedLanguage: normalizeLanguageCode(response.language_code),
         speakerCount,
+        ...(segments.length > 0 ? { segments } : {}),
     };
 }

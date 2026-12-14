@@ -47,19 +47,16 @@ export interface BrowserTranscription {
     isRunning: boolean;
     /** Step of the run for `recordingId`, or `idle` when none runs for it. */
     phaseFor: (recordingId: string) => BrowserTranscriptionPhase;
+    /** Live streamed partial text for `recordingId` while transcribing, or null. */
+    partialTextFor?: (recordingId: string) => string | null;
     /** Starts a run for `recordingId`; a no-op while another runs. */
     start: (recordingId: string) => Promise<void>;
 }
 
 /**
- * Run Whisper in the browser via Transformers.js, then POST the result
- * to `/api/recordings/[id]/transcription/from-browser`. No API key
- * needed; audio never leaves the user's machine.
- *
- * The Whisper model is fetched from the Hugging Face CDN on first use
- * (~75MB for whisper-base) and cached by the browser. Owned once per
- * page (the dashboard shares it between the reader and the library row
- * menus), so a run started anywhere shows everywhere.
+ * Run Whisper in the browser via `runonweb/stt` (`@huggingface/transformers` v4),
+ * then POST the text and timestamped segments to
+ * `/api/recordings/[id]/transcription/from-browser`.
  */
 export function useBrowserTranscription({
     onComplete,
@@ -68,6 +65,7 @@ export function useBrowserTranscription({
     const [run, setRun] = useState<{
         recordingId: string;
         phase: Exclude<BrowserTranscriptionPhase, "idle">;
+        partialText: string | null;
     } | null>(null);
     const runningRef = useRef(false);
     const onCompleteRef = useRef(onComplete);
@@ -81,7 +79,13 @@ export function useBrowserTranscription({
             runningRef.current = true;
             const setPhase = (
                 phase: Exclude<BrowserTranscriptionPhase, "idle">,
-            ) => setRun({ recordingId: id, phase });
+            ) =>
+                setRun((prev) => ({
+                    recordingId: id,
+                    phase,
+                    partialText:
+                        prev?.recordingId === id ? prev.partialText : null,
+                }));
             try {
                 setPhase("downloading-audio");
                 const audioRes = await fetch(`/api/recordings/${id}/audio`);
@@ -96,17 +100,30 @@ export function useBrowserTranscription({
                 });
 
                 setPhase("decoding-audio");
-                const result = await transcribeInBrowser(
-                    file,
-                    model,
-                    (status) => {
+                const result = await transcribeInBrowser(file, model, {
+                    onProgress: (status) => {
                         if (status === "decoding-audio")
                             setPhase("decoding-audio");
                         if (status === "loading-model")
                             setPhase("loading-model");
                         if (status === "transcribing") setPhase("transcribing");
                     },
-                );
+                    onPartial: (partialText) => {
+                        setRun((prev) =>
+                            prev && prev.recordingId === id
+                                ? {
+                                      ...prev,
+                                      phase: "transcribing",
+                                      partialText,
+                                  }
+                                : {
+                                      recordingId: id,
+                                      phase: "transcribing",
+                                      partialText,
+                                  },
+                        );
+                    },
+                });
 
                 const postRes = await fetch(
                     `/api/recordings/${id}/transcription/from-browser`,
@@ -115,6 +132,7 @@ export function useBrowserTranscription({
                         headers: { "content-type": "application/json" },
                         body: JSON.stringify({
                             text: result.text,
+                            segments: result.segments ?? null,
                             detectedLanguage: result.detectedLanguage,
                             model,
                         }),
@@ -149,14 +167,21 @@ export function useBrowserTranscription({
         [run],
     );
 
+    const partialTextFor = useCallback(
+        (recordingId: string): string | null =>
+            run && run.recordingId === recordingId ? run.partialText : null,
+        [run],
+    );
+
     return useMemo(
         () => ({
             runningId: run?.recordingId ?? null,
             isRunning: run !== null,
             phaseFor,
+            partialTextFor,
             start,
         }),
-        [run, phaseFor, start],
+        [run, phaseFor, partialTextFor, start],
     );
 }
 

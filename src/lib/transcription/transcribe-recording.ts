@@ -16,7 +16,11 @@ import {
     shouldUseAudioDataUrl,
 } from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
-import { decryptText, encryptText } from "@/lib/encryption/fields";
+import {
+    decryptText,
+    encryptJsonField,
+    encryptText,
+} from "@/lib/encryption/fields";
 import { isHostedLockedOut } from "@/lib/entitlements";
 import { env } from "@/lib/env";
 import { transcribeViaMynah } from "@/lib/hosted/transcription/mynah";
@@ -59,6 +63,7 @@ import { minimaxTranscribe } from "@/lib/transcription/minimax-transcribe";
 import { createTranscriptionClient } from "@/lib/transcription/openai-client";
 import { transcribeOpenAIDiarized } from "@/lib/transcription/openai-diarized-transcribe";
 import { upsertTranscription } from "@/lib/transcription/persist";
+import type { TranscriptSegment } from "@/lib/transcription/segments";
 import { emitEvent } from "@/lib/webhooks/emit";
 
 /**
@@ -79,6 +84,7 @@ export interface StoreBrowserTranscriptionInput {
     userId: string;
     recordingId: string;
     text: string;
+    segments?: TranscriptSegment[] | null;
     detectedLanguage: string | null;
     model: string;
 }
@@ -97,7 +103,8 @@ export interface StoreBrowserTranscriptionInput {
 export async function storeBrowserTranscription(
     input: StoreBrowserTranscriptionInput,
 ): Promise<TranscribeResult> {
-    const { userId, recordingId, text, detectedLanguage, model } = input;
+    const { userId, recordingId, text, segments, detectedLanguage, model } =
+        input;
 
     // Hosted lockout: a lapsed account is read-only, even for the
     // zero-cost browser path. No-op on self-host.
@@ -164,11 +171,17 @@ export async function storeBrowserTranscription(
                 .limit(1);
 
             const encryptedText = encryptText(text);
+            const encryptedSegments =
+                segments && segments.length > 0
+                    ? encryptJsonField(segments)
+                    : null;
             if (existing) {
                 await tx
                     .update(transcriptions)
                     .set({
                         text: encryptedText,
+                        segments: encryptedSegments,
+                        speakerNames: null,
                         detectedLanguage,
                         transcriptionType: "browser",
                         provider: "browser",
@@ -185,6 +198,8 @@ export async function storeBrowserTranscription(
                     recordingId,
                     userId,
                     text: encryptedText,
+                    segments: encryptedSegments,
+                    speakerNames: null,
                     detectedLanguage,
                     transcriptionType: "browser",
                     provider: "browser",
@@ -440,6 +455,7 @@ async function transcribeRecordingInner(
         };
 
         let transcriptionText: string;
+        let transcriptionSegments: TranscriptSegment[] | undefined;
         let detectedLanguage: string | null;
         let persistProvider: string;
         let persistModel: string;
@@ -505,6 +521,7 @@ async function transcribeRecordingInner(
                         },
                     );
                     transcriptionText = result.text;
+                    transcriptionSegments = result.segments;
                     detectedLanguage = result.detectedLanguage;
                 } catch (err) {
                     if (err instanceof DownloadSizeLimitError) {
@@ -546,6 +563,10 @@ async function transcribeRecordingInner(
                         timeoutMs: env.WHISPER_REQUEST_TIMEOUT_MS,
                     });
                     transcriptionText = result.text;
+                    transcriptionSegments =
+                        result.segments.length > 0
+                            ? result.segments
+                            : undefined;
                     detectedLanguage = result.detectedLanguage;
                 } else {
                     const openai = createTranscriptionClient({
@@ -585,6 +606,7 @@ async function transcribeRecordingInner(
                                 timeoutMs: env.WHISPER_REQUEST_TIMEOUT_MS,
                             });
                             transcriptionText = parsed.text;
+                            transcriptionSegments = parsed.segments;
                             detectedLanguage = parsed.detectedLanguage;
                         } else if (chunkConfig.maxChunkSeconds) {
                             const segments = await splitAudioSegments(
@@ -599,6 +621,7 @@ async function transcribeRecordingInner(
                                 decryptedFilename.replace(/\.[^.]+$/, "") ||
                                 "audio";
                             const chunkTexts: string[] = [];
+                            const chunkSegments: TranscriptSegment[] = [];
                             let chunkDetectedLang: string | null = null;
 
                             for (const seg of segments) {
@@ -635,6 +658,26 @@ async function transcribeRecordingInner(
                                 );
                                 if (parsed.text.trim()) {
                                     chunkTexts.push(parsed.text.trim());
+                                    if (parsed.segments?.length) {
+                                        for (const item of parsed.segments) {
+                                            chunkSegments.push({
+                                                ...item,
+                                                start:
+                                                    item.start +
+                                                    seg.startSeconds,
+                                                end:
+                                                    item.end + seg.startSeconds,
+                                            });
+                                        }
+                                    } else {
+                                        chunkSegments.push({
+                                            start: seg.startSeconds,
+                                            end:
+                                                seg.startSeconds +
+                                                seg.durationSeconds,
+                                            text: parsed.text.trim(),
+                                        });
+                                    }
                                 }
                                 if (
                                     !chunkDetectedLang &&
@@ -648,6 +691,10 @@ async function transcribeRecordingInner(
                                     ? " "
                                     : "\n\n";
                             transcriptionText = chunkTexts.join(joiner);
+                            transcriptionSegments =
+                                chunkSegments.length > 0
+                                    ? chunkSegments
+                                    : undefined;
                             detectedLanguage =
                                 chunkDetectedLang ?? defaultLanguage ?? null;
                         } else {
@@ -678,6 +725,7 @@ async function transcribeRecordingInner(
                                 responseFormat,
                             );
                             transcriptionText = parsed.text;
+                            transcriptionSegments = parsed.segments;
                             detectedLanguage = parsed.detectedLanguage;
                         }
                     }
@@ -699,6 +747,7 @@ async function transcribeRecordingInner(
             userId,
             recordingId,
             text: transcriptionText,
+            segments: transcriptionSegments,
             detectedLanguage,
             source: "riffado",
             provider: persistProvider,

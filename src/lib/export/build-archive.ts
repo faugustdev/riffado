@@ -5,6 +5,10 @@ import { db } from "@/db";
 import { aiEnhancements, recordings, transcriptions } from "@/db/schema";
 import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import type { StorageProvider } from "@/lib/storage/types";
+import type {
+    SpeakerNameMap,
+    TranscriptSegment,
+} from "@/lib/transcription/segments";
 
 export interface ArchiveResult {
     recordingCount: number;
@@ -87,7 +91,20 @@ export async function buildAndUploadExportArchive(input: {
                   .where(eq(transcriptions.userId, userId))
             : [];
     const transcriptionMap = new Map(
-        userTranscriptions.map((t) => [t.recordingId, decryptText(t.text)]),
+        userTranscriptions.map((t) => [
+            t.recordingId,
+            {
+                text: decryptText(t.text),
+                segments:
+                    decryptJsonField<TranscriptSegment[]>(t.segments) ?? null,
+                speakerNames:
+                    decryptJsonField<SpeakerNameMap>(t.speakerNames) ?? null,
+                detectedLanguage: t.detectedLanguage,
+                provider: t.provider,
+                model: t.model,
+                source: t.source,
+            },
+        ]),
     );
 
     const userEnhancements =
@@ -288,12 +305,39 @@ export async function buildAndUploadExportArchive(input: {
             };
         }
 
-        const transcriptText = transcriptionMap.get(recording.id);
-        if (transcriptText) {
+        const transcriptRecord = transcriptionMap.get(recording.id);
+        if (transcriptRecord?.text) {
             const transcriptPath = `${folder}/transcript.txt`;
-            archive.append(Buffer.from(transcriptText, "utf-8"), {
+            archive.append(Buffer.from(transcriptRecord.text, "utf-8"), {
                 name: transcriptPath,
             });
+            if (
+                (transcriptRecord.segments &&
+                    transcriptRecord.segments.length > 0) ||
+                (transcriptRecord.speakerNames &&
+                    Object.keys(transcriptRecord.speakerNames).length > 0)
+            ) {
+                archive.append(
+                    Buffer.from(
+                        JSON.stringify(
+                            {
+                                text: transcriptRecord.text,
+                                segments: transcriptRecord.segments,
+                                speakerNames: transcriptRecord.speakerNames,
+                                detectedLanguage:
+                                    transcriptRecord.detectedLanguage,
+                                provider: transcriptRecord.provider,
+                                model: transcriptRecord.model,
+                                source: transcriptRecord.source,
+                            },
+                            null,
+                            2,
+                        ),
+                        "utf-8",
+                    ),
+                    { name: `${folder}/transcript.json` },
+                );
+            }
             entry.transcript = { included: true, path: transcriptPath };
         }
 

@@ -10,10 +10,14 @@ import {
     userSettings,
 } from "@/db/schema";
 import { requireAuth } from "@/lib/auth-server";
-import { decryptText } from "@/lib/encryption/fields";
+import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import { env } from "@/lib/env";
 import { isAdminEmail } from "@/lib/hosted/admin/guard";
 import { initialSettingsFromRow } from "@/lib/settings/initial-settings";
+import type {
+    SpeakerNameMap,
+    TranscriptSegment,
+} from "@/lib/transcription/segments";
 import { serializeRecording } from "@/types/recording";
 
 export default async function DashboardPage() {
@@ -49,6 +53,8 @@ export default async function DashboardPage() {
             .select({
                 recordingId: transcriptions.recordingId,
                 text: transcriptions.text,
+                segments: transcriptions.segments,
+                speakerNames: transcriptions.speakerNames,
                 language: transcriptions.detectedLanguage,
                 source: transcriptions.source,
                 provider: transcriptions.provider,
@@ -121,6 +127,10 @@ export default async function DashboardPage() {
             t.recordingId,
             {
                 text: decryptText(t.text),
+                segments:
+                    decryptJsonField<TranscriptSegment[]>(t.segments) ?? null,
+                speakerNames:
+                    decryptJsonField<SpeakerNameMap>(t.speakerNames) ?? null,
                 language: t.language || undefined,
                 source: t.source,
                 provider: t.provider,

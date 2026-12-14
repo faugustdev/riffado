@@ -1,6 +1,8 @@
 "use client";
 
+import { Check, Loader2, Pencil, Sparkles, X } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import {
     type BrowserTranscriptionPhase,
     browserPhaseLabel,
@@ -18,6 +20,19 @@ import type {
 import { Button, touchTargetClass } from "@/components/ui/button";
 import { FilterGroup } from "@/components/ui/filter-group";
 import { StatusLine } from "@/components/ui/status-dot";
+import { getApiErrorMessage } from "@/lib/api-errors";
+import { toast } from "@/lib/toast";
+import {
+    type BrowserCleanProgress,
+    cleanTranscriptInBrowser,
+} from "@/lib/transcription/browser-cleaner";
+import {
+    formatSegmentTimestamp,
+    groupSegmentsIntoTurns,
+    resolveSpeakerDisplayName,
+    type SpeakerNameMap,
+    type TranscriptSegment,
+} from "@/lib/transcription/segments";
 import { cn } from "@/lib/utils";
 
 /** One block of transcript: optional timestamp, optional speaker label, text. */
@@ -26,6 +41,24 @@ export interface TranscriptBlock {
     speaker: string | null;
     text: string;
 }
+
+interface RenderBlock {
+    time: string | null;
+    startSeconds: number | null;
+    endSeconds: number | null;
+    rawSpeaker: string | null;
+    displaySpeaker: string | null;
+    text: string;
+}
+
+const SPEAKER_BADGE_COLORS = [
+    "text-sky-700 dark:text-sky-300",
+    "text-emerald-700 dark:text-emerald-300",
+    "text-amber-700 dark:text-amber-300",
+    "text-violet-700 dark:text-violet-300",
+    "text-rose-700 dark:text-rose-300",
+    "text-teal-700 dark:text-teal-300",
+] as const;
 
 const TIMESTAMP_RE = /^\[(\d{1,2}(?::\d{2}){1,2})\]\s*(.*)$/;
 // Only the diarization labels this app emits: `SPEAKER_00` (WhisperX),
@@ -94,6 +127,7 @@ export interface TranscribeOptions {
     isTranscribing: boolean;
     browserPhase: BrowserTranscriptionPhase;
     browserBusy: boolean;
+    browserPartialText?: string | null;
     providerState: TranscriptionProviderState;
     onTranscribe: () => void;
     onTranscribeInBrowser: () => void;
@@ -110,17 +144,25 @@ export function TranscribePrompt({
     isTranscribing,
     browserPhase,
     browserBusy,
+    browserPartialText,
     providerState,
     onTranscribe,
     onTranscribeInBrowser,
 }: TranscribeOptions & { message: string }) {
     if (isTranscribing || browserPhase !== "idle") {
         return (
-            <StatusLine tone="working" className="text-ui text-subtle">
-                {browserPhase !== "idle"
-                    ? browserPhaseLabel(browserPhase)
-                    : "Transcribing…"}
-            </StatusLine>
+            <div className="flex flex-col gap-4">
+                <StatusLine tone="working" className="text-ui text-subtle">
+                    {browserPhase !== "idle"
+                        ? browserPhaseLabel(browserPhase)
+                        : "Transcribing…"}
+                </StatusLine>
+                {browserPhase === "transcribing" && browserPartialText ? (
+                    <p className="squircle rounded-[var(--radius-control)] border border-border bg-surface/60 px-4 py-3 text-transcript text-subtle">
+                        {browserPartialText}
+                    </p>
+                ) : null}
+            </div>
         );
     }
 
@@ -150,29 +192,114 @@ export function TranscribePrompt({
             </div>
             <p className="max-w-prose text-small text-muted-foreground">
                 In your browser, the audio stays on this device and no API key
-                is needed. The first run downloads the Whisper model, about 75
-                MB.
+                is needed. Uses WebGPU when available (with WASM fallback) and
+                caches Whisper locally after the first download.
             </p>
         </div>
     );
 }
 
 interface Props extends TranscribeOptions {
+    recordingId?: string;
     transcripts: RecordingTranscript[];
     active: RecordingTranscript | undefined;
     onSelectSource: (source: string) => void;
     /** Seeks the player to `seconds` and plays from there. */
     onPlayFrom?: (seconds: number) => void;
+    /** Current playback position in seconds, for highlighting the active turn. */
+    currentTime?: number;
+    /** Called after speaker rename or browser cleanup persists changes. */
+    onTranscriptUpdated?: (patch: {
+        source: string;
+        text?: string;
+        segments?: TranscriptSegment[] | null;
+        speakerNames?: SpeakerNameMap;
+    }) => void;
 }
 
-/** Transcript tab: readable blocks with timestamps, or the way to get one. */
+function buildRenderBlocks(active: RecordingTranscript): RenderBlock[] {
+    const speakerNames = active.speakerNames ?? null;
+    if (active.segments && active.segments.length > 0) {
+        const turns = groupSegmentsIntoTurns(active.segments);
+        return turns.map((turn) => ({
+            time: formatSegmentTimestamp(turn.start),
+            startSeconds: turn.start,
+            endSeconds: turn.end,
+            rawSpeaker: turn.speaker ?? null,
+            displaySpeaker: resolveSpeakerDisplayName(
+                turn.speaker,
+                speakerNames,
+            ),
+            text: turn.text,
+        }));
+    }
+
+    const parsed = parseTranscript(active.text);
+    return parsed.map((block, index) => {
+        const startSeconds = block.time ? timestampSeconds(block.time) : null;
+        const nextWithTime = parsed
+            .slice(index + 1)
+            .find((b) => b.time !== null);
+        const endSeconds =
+            startSeconds !== null && nextWithTime?.time
+                ? timestampSeconds(nextWithTime.time)
+                : null;
+        return {
+            time: block.time,
+            startSeconds,
+            endSeconds,
+            rawSpeaker: block.speaker,
+            displaySpeaker: resolveSpeakerDisplayName(
+                block.speaker,
+                speakerNames,
+            ),
+            text: block.text,
+        };
+    });
+}
+
+function cleanProgressLabel(progress: BrowserCleanProgress): string {
+    if (progress.status === "loading-model") {
+        return typeof progress.progress === "number"
+            ? `Loading S1-mini (${progress.progress}%)…`
+            : "Loading S1-mini (one-time download)…";
+    }
+    if (
+        progress.currentChunk &&
+        progress.totalChunks &&
+        progress.totalChunks > 1
+    ) {
+        return `Cleaning ${progress.currentChunk}/${progress.totalChunks}…`;
+    }
+    return "Cleaning in browser…";
+}
+
+/** Transcript tab: readable blocks with timestamps, inline speaker rename, and local cleanup. */
 export function RecordingTranscriptTab({
+    recordingId,
     transcripts,
     active,
     onSelectSource,
     onPlayFrom,
+    currentTime,
+    onTranscriptUpdated,
     ...transcribe
 }: Props) {
+    const [editingSpeaker, setEditingSpeaker] = useState<string | null>(null);
+    const [draftSpeakerName, setDraftSpeakerName] = useState("");
+    const [savingSpeaker, setSavingSpeaker] = useState(false);
+
+    const [cleaning, setCleaning] = useState<BrowserCleanProgress | null>(null);
+    const [cleanPartial, setCleanPartial] = useState<string | null>(null);
+
+    const speakerInputRef = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (editingSpeaker !== null) {
+            speakerInputRef.current?.focus();
+            speakerInputRef.current?.select();
+        }
+    }, [editingSpeaker]);
+
     if (
         transcribe.isTranscribing ||
         transcribe.browserPhase !== "idle" ||
@@ -183,7 +310,7 @@ export function RecordingTranscriptTab({
         );
     }
 
-    const blocks = parseTranscript(active.text);
+    const blocks = buildRenderBlocks(active);
     const hasTimes = blocks.some((b) => b.time !== null);
     const words = blocks.reduce((sum, b) => sum + countWords(b.text), 0);
     const facts = [
@@ -191,51 +318,319 @@ export function RecordingTranscriptTab({
         `${words.toLocaleString("en")} ${words === 1 ? "word" : "words"}`,
     ].filter((f): f is string => f !== null);
 
+    const speakerOrder = new Map<string, number>();
+    for (const block of blocks) {
+        if (block.rawSpeaker && !speakerOrder.has(block.rawSpeaker)) {
+            speakerOrder.set(block.rawSpeaker, speakerOrder.size);
+        }
+    }
+
+    const canEdit = Boolean(recordingId);
+
+    const startRenameSpeaker = (rawSpeaker: string, currentDisplay: string) => {
+        if (!canEdit || savingSpeaker) return;
+        setEditingSpeaker(rawSpeaker);
+        setDraftSpeakerName(currentDisplay);
+    };
+
+    const commitRenameSpeaker = async () => {
+        if (!editingSpeaker || !recordingId || savingSpeaker) return;
+        const rawSpeaker = editingSpeaker;
+        const nextValue = draftSpeakerName.trim();
+        setSavingSpeaker(true);
+        try {
+            const response = await fetch(
+                `/api/recordings/${recordingId}/transcription`,
+                {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        source: active.source,
+                        speakerNames: { [rawSpeaker]: nextValue },
+                    }),
+                },
+            );
+            if (!response.ok) {
+                throw new Error(
+                    await getApiErrorMessage(
+                        response,
+                        "Failed to rename speaker",
+                    ),
+                );
+            }
+            const data = (await response.json()) as {
+                speakerNames: SpeakerNameMap;
+            };
+            onTranscriptUpdated?.({
+                source: active.source,
+                speakerNames: data.speakerNames,
+            });
+            setEditingSpeaker(null);
+            toast.success("Speaker renamed");
+        } catch (err) {
+            toast.error(
+                err instanceof Error ? err.message : "Failed to rename speaker",
+            );
+        } finally {
+            setSavingSpeaker(false);
+        }
+    };
+
+    const handleCleanInBrowser = async () => {
+        if (!recordingId || cleaning) return;
+        setCleaning({ status: "loading-model" });
+        setCleanPartial(null);
+        try {
+            const result = await cleanTranscriptInBrowser({
+                text: active.text,
+                segments: active.segments,
+                speakerNames: active.speakerNames,
+                onProgress: (info) => setCleaning(info),
+                onPartial: (partial) => setCleanPartial(partial),
+            });
+
+            const response = await fetch(
+                `/api/recordings/${recordingId}/transcription`,
+                {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        source: active.source,
+                        text: result.text,
+                        ...(result.segments
+                            ? { segments: result.segments }
+                            : {}),
+                    }),
+                },
+            );
+            if (!response.ok) {
+                throw new Error(
+                    await getApiErrorMessage(
+                        response,
+                        "Failed to save cleaned transcript",
+                    ),
+                );
+            }
+            onTranscriptUpdated?.({
+                source: active.source,
+                text: result.text,
+                ...(result.segments ? { segments: result.segments } : {}),
+            });
+            toast.success("Transcript cleaned in browser");
+        } catch (err) {
+            toast.error(
+                err instanceof Error ? err.message : "Browser cleanup failed",
+            );
+        } finally {
+            setCleaning(null);
+            setCleanPartial(null);
+        }
+    };
+
+    const activeTurnIndex =
+        typeof currentTime === "number" && currentTime > 0
+            ? blocks.findIndex((block, index) => {
+                  if (block.startSeconds === null) return false;
+                  if (block.endSeconds !== null) {
+                      return (
+                          currentTime >= block.startSeconds &&
+                          currentTime < block.endSeconds
+                      );
+                  }
+                  const next = blocks[index + 1];
+                  if (next?.startSeconds != null) {
+                      return (
+                          currentTime >= block.startSeconds &&
+                          currentTime < next.startSeconds
+                      );
+                  }
+                  return currentTime >= block.startSeconds;
+              })
+            : -1;
+
     return (
         <div className="flex flex-col gap-6">
-            {transcripts.length > 1 ? (
-                <FilterGroup
-                    aria-label="Transcript source"
-                    value={active.source}
-                    onValueChange={onSelectSource}
-                    options={transcripts.map((t) => ({
-                        value: t.source,
-                        label: transcriptSourceLabel(t.source),
-                    }))}
-                />
+            {transcripts.length > 1 || canEdit ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    {transcripts.length > 1 ? (
+                        <FilterGroup
+                            aria-label="Transcript source"
+                            value={active.source}
+                            onValueChange={onSelectSource}
+                            options={transcripts.map((t) => ({
+                                value: t.source,
+                                label: transcriptSourceLabel(t.source),
+                            }))}
+                        />
+                    ) : (
+                        <div />
+                    )}
+                    {canEdit ? (
+                        <Button
+                            type="button"
+                            variant="quiet"
+                            size="compact"
+                            onClick={() => void handleCleanInBrowser()}
+                            disabled={cleaning !== null}
+                            title="Clean filler words and punctuation locally in your browser with S1-mini ($0, ~350 MB one-time download)."
+                        >
+                            {cleaning ? (
+                                <>
+                                    <Loader2 className="size-3.5 animate-spin" />
+                                    {cleanProgressLabel(cleaning)}
+                                </>
+                            ) : (
+                                <>
+                                    <Sparkles className="size-3.5" />
+                                    Clean in browser
+                                </>
+                            )}
+                        </Button>
+                    ) : null}
+                </div>
             ) : null}
 
-            <ol className="flex flex-col gap-4 lg:gap-5">
-                {blocks.map((block, i) => (
-                    <li
-                        // biome-ignore lint/suspicious/noArrayIndexKey: blocks are re-parsed from the text on every render and never reordered
-                        key={i}
-                        className="flex gap-3 sm:gap-5"
-                    >
-                        {hasTimes ? (
-                            <div className="w-11 shrink-0 sm:w-13">
-                                {block.time ? (
-                                    <TimestampButton
-                                        time={block.time}
-                                        onPlayFrom={onPlayFrom}
-                                    />
+            {cleaning && cleanPartial ? (
+                <div className="squircle flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface/60 px-4 py-3">
+                    <span className="text-xs font-medium text-muted-foreground">
+                        Local preview (S1-mini)
+                    </span>
+                    <p className="whitespace-pre-wrap text-small text-subtle">
+                        {cleanPartial}
+                    </p>
+                </div>
+            ) : null}
+
+            <ol className="flex flex-col gap-3 lg:gap-4">
+                {blocks.map((block, i) => {
+                    const isPlayingTurn = i === activeTurnIndex;
+                    const speakerIndex = block.rawSpeaker
+                        ? (speakerOrder.get(block.rawSpeaker) ?? 0)
+                        : 0;
+                    const speakerColor =
+                        SPEAKER_BADGE_COLORS[
+                            speakerIndex % SPEAKER_BADGE_COLORS.length
+                        ];
+                    const isEditingThisSpeaker =
+                        block.rawSpeaker !== null &&
+                        editingSpeaker === block.rawSpeaker;
+
+                    return (
+                        <li
+                            // biome-ignore lint/suspicious/noArrayIndexKey: blocks are derived from the transcript on render and never reordered
+                            key={i}
+                            className={cn(
+                                "flex gap-3 rounded-[var(--radius-control)] px-2 py-1.5 -mx-2 transition-colors sm:gap-5",
+                                isPlayingTurn && "bg-accent/50",
+                            )}
+                        >
+                            {hasTimes ? (
+                                <div className="w-11 shrink-0 sm:w-13">
+                                    {block.time ? (
+                                        <TimestampButton
+                                            time={block.time}
+                                            seconds={
+                                                block.startSeconds ??
+                                                timestampSeconds(block.time)
+                                            }
+                                            active={isPlayingTurn}
+                                            onPlayFrom={onPlayFrom}
+                                        />
+                                    ) : null}
+                                </div>
+                            ) : null}
+                            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                {block.displaySpeaker && block.rawSpeaker ? (
+                                    isEditingThisSpeaker ? (
+                                        <form
+                                            className="flex items-center gap-1.5 pt-0.5"
+                                            onSubmit={(e) => {
+                                                e.preventDefault();
+                                                void commitRenameSpeaker();
+                                            }}
+                                        >
+                                            <input
+                                                ref={speakerInputRef}
+                                                type="text"
+                                                value={draftSpeakerName}
+                                                disabled={savingSpeaker}
+                                                maxLength={80}
+                                                aria-label={`Rename ${block.displaySpeaker}`}
+                                                onChange={(e) =>
+                                                    setDraftSpeakerName(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                onKeyDown={(e) => {
+                                                    if (e.key === "Escape") {
+                                                        setEditingSpeaker(null);
+                                                    }
+                                                }}
+                                                className="h-7 w-44 rounded-[var(--radius-small)] border border-input bg-background px-2 text-small font-medium text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                                            />
+                                            <Button
+                                                type="submit"
+                                                variant="quiet"
+                                                size="icon-compact"
+                                                disabled={savingSpeaker}
+                                                aria-label="Save speaker name"
+                                            >
+                                                <Check className="size-3.5" />
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon-compact"
+                                                disabled={savingSpeaker}
+                                                onClick={() =>
+                                                    setEditingSpeaker(null)
+                                                }
+                                                aria-label="Cancel rename"
+                                            >
+                                                <X className="size-3.5" />
+                                            </Button>
+                                        </form>
+                                    ) : canEdit ? (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                startRenameSpeaker(
+                                                    block.rawSpeaker as string,
+                                                    block.displaySpeaker as string,
+                                                )
+                                            }
+                                            className={cn(
+                                                "group inline-flex w-fit items-center gap-1.5 pt-1 text-left text-small font-semibold outline-none hover:underline focus-visible:underline",
+                                                speakerColor,
+                                            )}
+                                            title="Click to rename speaker"
+                                        >
+                                            <span>{block.displaySpeaker}</span>
+                                            <Pencil
+                                                aria-hidden="true"
+                                                className="size-3 opacity-0 transition-opacity group-hover:opacity-70 group-focus-visible:opacity-70"
+                                            />
+                                        </button>
+                                    ) : (
+                                        <span
+                                            className={cn(
+                                                "pt-1.5 text-small font-semibold",
+                                                speakerColor,
+                                            )}
+                                        >
+                                            {block.displaySpeaker}
+                                        </span>
+                                    )
+                                ) : null}
+                                {block.text ? (
+                                    <p className="text-transcript text-foreground">
+                                        {block.text}
+                                    </p>
                                 ) : null}
                             </div>
-                        ) : null}
-                        <div className="flex min-w-0 flex-1 flex-col gap-1">
-                            {block.speaker ? (
-                                <span className="pt-1.5 text-small font-semibold text-strong">
-                                    {block.speaker}
-                                </span>
-                            ) : null}
-                            {block.text ? (
-                                <p className="text-transcript text-foreground">
-                                    {block.text}
-                                </p>
-                            ) : null}
-                        </div>
-                    </li>
-                ))}
+                        </li>
+                    );
+                })}
             </ol>
 
             <p className="border-t border-border pt-4 text-small text-muted-foreground">
@@ -251,9 +646,13 @@ export function RecordingTranscriptTab({
  */
 function TimestampButton({
     time,
+    seconds,
+    active = false,
     onPlayFrom,
 }: {
     time: string;
+    seconds: number;
+    active?: boolean;
     onPlayFrom?: (seconds: number) => void;
 }) {
     if (!onPlayFrom) {
@@ -266,10 +665,11 @@ function TimestampButton({
     return (
         <button
             type="button"
-            onClick={() => onPlayFrom(timestampSeconds(time))}
+            onClick={() => onPlayFrom(seconds)}
             aria-label={`Play from ${time}`}
             className={cn(
-                "squircle relative -ml-1.5 mt-0.5 rounded-[var(--radius-small)] px-1.5 py-1 text-small tabular-nums text-muted-foreground outline-none transition-colors select-none hover:bg-accent hover:text-strong focus-visible:text-strong focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                "squircle relative -ml-1.5 mt-0.5 rounded-[var(--radius-small)] px-1.5 py-1 text-small tabular-nums outline-none transition-colors select-none hover:bg-accent hover:text-strong focus-visible:text-strong focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                active ? "font-semibold text-strong" : "text-muted-foreground",
                 touchTargetClass,
             )}
         >

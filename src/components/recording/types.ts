@@ -1,8 +1,17 @@
+import type {
+    SpeakerNameMap,
+    TranscriptSegment,
+} from "@/lib/transcription/segments";
+
 /** One transcript of a recording, per source (Plaud, the user's provider, an edit). */
 export interface RecordingTranscript {
     /** `riffado` (the user's provider), `plaud` (imported) or `mixed` (edited). */
     source: string;
     text: string;
+    /** Structured timestamped/diarized segments when provided by the engine. */
+    segments?: TranscriptSegment[] | null;
+    /** Custom inline-renamed speaker labels keyed by raw speaker id. */
+    speakerNames?: SpeakerNameMap | null;
     /** ISO 639-1 code when the provider detected one. */
     language?: string;
     /** Stored provider name, e.g. `OpenAI`, `Ollama`, `mynah`, `browser`. */

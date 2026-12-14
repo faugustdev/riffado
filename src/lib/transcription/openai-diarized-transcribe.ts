@@ -5,6 +5,7 @@ import {
     transcodeToMp3Segments,
 } from "@/lib/transcription/ffmpeg";
 import { buildTranscriptionParams } from "@/lib/transcription/format";
+import type { TranscriptSegment } from "@/lib/transcription/segments";
 
 // OpenAI currently rejects diarization chunks over 1,400 seconds. Leave a
 // margin for container timestamps and provider-side chunk boundary changes.
@@ -23,7 +24,11 @@ interface DiarizedTranscriptionOptions {
 /** Normalize and locally chunk audio before calling OpenAI's diarization API. */
 export async function transcribeOpenAIDiarized(
     options: DiarizedTranscriptionOptions,
-): Promise<{ text: string; detectedLanguage: null }> {
+): Promise<{
+    text: string;
+    detectedLanguage: null;
+    segments?: TranscriptSegment[];
+}> {
     const {
         client,
         model,
@@ -40,6 +45,7 @@ export async function transcribeOpenAIDiarized(
     );
     const chunkDuration = durationSeconds / chunkCount;
     const formattedTurns: string[] = [];
+    const collectedSegments: TranscriptSegment[] = [];
 
     const transcribeChunk = async (
         mp3: Buffer,
@@ -57,13 +63,28 @@ export async function transcribeOpenAIDiarized(
             { timeout: timeoutMs },
         );
         const diarized = response as TranscriptionDiarized;
+        const offset = index * chunkDuration;
+        const speakerNumbers = new Map<string, number>();
+        for (const seg of diarized.segments ?? []) {
+            const segText = seg.text.trim();
+            if (!segText) continue;
+            let speakerNumber = speakerNumbers.get(seg.speaker);
+            if (speakerNumber === undefined) {
+                speakerNumber = speakerNumbers.size + 1;
+                speakerNumbers.set(seg.speaker, speakerNumber);
+            }
+            const partSuffix = count > 1 ? ` · Part ${index + 1}` : "";
+            const start = offset + seg.start;
+            const end = Math.max(start, offset + (seg.end ?? seg.start));
+            collectedSegments.push({
+                speaker: `Speaker ${speakerNumber}${partSuffix}`,
+                start,
+                end,
+                text: segText,
+            });
+        }
         formattedTurns.push(
-            ...formatDiarizedResponse(
-                diarized,
-                index,
-                count,
-                index * chunkDuration,
-            ),
+            ...formatDiarizedResponse(diarized, index, count, offset),
         );
     };
 
@@ -81,6 +102,9 @@ export async function transcribeOpenAIDiarized(
     return {
         text: formattedTurns.join("\n\n"),
         detectedLanguage: null,
+        ...(collectedSegments.length > 0
+            ? { segments: collectedSegments }
+            : {}),
     };
 }
 

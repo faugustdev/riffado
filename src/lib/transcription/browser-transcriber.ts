@@ -1,9 +1,11 @@
 /**
- * Browser-based transcription using Transformers.js.
- * Runs Whisper models in the browser via WebAssembly.
+ * Browser-based transcription powered by `runonweb/stt` (`@huggingface/transformers` v4).
+ * Runs multilingual Whisper models locally via WebGPU (with automatic WASM fallback),
+ * streaming partial text and emitting segment timestamps.
  */
 
 import { decodeAudioToMono16k } from "@/lib/transcription/decode-audio";
+import type { TranscriptSegment } from "@/lib/transcription/segments";
 import type {
     TranscriptionModel,
     TranscriptionResult,
@@ -11,10 +13,16 @@ import type {
 
 export type { TranscriptionModel, TranscriptionResult };
 
+export interface BrowserTranscribeCallbacks {
+    onProgress?: (status: string, progress?: number) => void;
+    onPartial?: (text: string) => void;
+    language?: string;
+}
+
 const MODEL_MAP: Record<TranscriptionModel, string> = {
-    "whisper-tiny": "Xenova/whisper-tiny",
-    "whisper-base": "Xenova/whisper-base",
-    "whisper-small": "Xenova/whisper-small",
+    "whisper-tiny": "onnx-community/whisper-tiny",
+    "whisper-base": "onnx-community/whisper-base",
+    "whisper-small": "onnx-community/whisper-small",
 };
 
 const MAX_BROWSER_TRANSCRIPTION_BYTES = 150 * 1024 * 1024;
@@ -65,17 +73,20 @@ export class BrowserTranscriber {
     }
 
     /**
-     * Transcribe an audio file using the browser-based model.
-     *
-     * Transformers.js ASR expects raw mono PCM samples at the model's
-     * sampling rate, not encoded MP3/Opus bytes. Decode and resample the
-     * file before transferring the `Float32Array` to the worker.
+     * Transcribe an audio file using the browser-based Whisper ONNX model.
      */
     async transcribe(
         audioFile: File,
         model: TranscriptionModel = "whisper-base",
-        onProgress?: (status: string) => void,
+        onProgressOrCallbacks?:
+            | ((status: string, progress?: number) => void)
+            | BrowserTranscribeCallbacks,
     ): Promise<TranscriptionResult> {
+        const callbacks: BrowserTranscribeCallbacks =
+            typeof onProgressOrCallbacks === "function"
+                ? { onProgress: onProgressOrCallbacks }
+                : (onProgressOrCallbacks ?? {});
+
         const worker = this.worker;
         if (!worker || !this.isReady) {
             throw new Error(
@@ -89,7 +100,7 @@ export class BrowserTranscriber {
             );
         }
 
-        onProgress?.("decoding-audio");
+        callbacks.onProgress?.("decoding-audio");
         let samples: Float32Array;
         try {
             samples = await decodeAudioToMono16k(audioFile);
@@ -107,14 +118,31 @@ export class BrowserTranscriber {
 
         return new Promise((resolve, reject) => {
             const messageHandler = (event: MessageEvent) => {
-                const { type, text, detectedLanguage, error, status } =
-                    event.data ?? {};
+                const {
+                    type,
+                    text,
+                    segments,
+                    detectedLanguage,
+                    error,
+                    status,
+                    progress,
+                } = event.data ?? {};
 
-                if (type === "progress" && onProgress) {
-                    onProgress(status);
+                if (type === "progress" && callbacks.onProgress) {
+                    callbacks.onProgress(status, progress);
+                } else if (type === "partial" && callbacks.onPartial) {
+                    if (typeof text === "string" && text.trim()) {
+                        callbacks.onPartial(text);
+                    }
                 } else if (type === "complete") {
                     worker.removeEventListener("message", messageHandler);
-                    resolve({ text, detectedLanguage });
+                    resolve({
+                        text,
+                        detectedLanguage: detectedLanguage ?? null,
+                        segments: Array.isArray(segments)
+                            ? (segments as TranscriptSegment[])
+                            : undefined,
+                    });
                 } else if (type === "error") {
                     worker.removeEventListener("message", messageHandler);
                     reject(new Error(error));
@@ -127,6 +155,7 @@ export class BrowserTranscriber {
                     type: "transcribe",
                     samples,
                     model: MODEL_MAP[model],
+                    language: callbacks.language,
                 },
                 [samples.buffer],
             );
@@ -147,12 +176,18 @@ export class BrowserTranscriber {
 export async function transcribeInBrowser(
     audioFile: File,
     model: TranscriptionModel = "whisper-base",
-    onProgress?: (status: string) => void,
+    onProgressOrCallbacks?:
+        | ((status: string, progress?: number) => void)
+        | BrowserTranscribeCallbacks,
 ): Promise<TranscriptionResult> {
     const transcriber = new BrowserTranscriber();
     try {
         await transcriber.initialize();
-        return await transcriber.transcribe(audioFile, model, onProgress);
+        return await transcriber.transcribe(
+            audioFile,
+            model,
+            onProgressOrCallbacks,
+        );
     } finally {
         transcriber.terminate();
     }

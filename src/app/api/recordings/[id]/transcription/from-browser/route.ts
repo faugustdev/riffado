@@ -2,12 +2,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiSession } from "@/lib/auth-server";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
+import { transcriptSegmentSchema } from "@/lib/transcription/segments";
 import { storeBrowserTranscription } from "@/lib/transcription/transcribe-recording";
 
 type IdContext = { params: Promise<{ id: string }> };
 
 const bodySchema = z.object({
     text: z.string().trim().min(1).max(200_000),
+    segments: z.array(transcriptSegmentSchema).max(50_000).nullish(),
     detectedLanguage: z
         .string()
         .trim()
@@ -46,6 +48,7 @@ export const POST = apiHandler<IdContext>(async (request, context) => {
         userId: session.user.id,
         recordingId: id,
         text: parsed.data.text,
+        segments: parsed.data.segments ?? null,
         detectedLanguage: parsed.data.detectedLanguage,
         model: parsed.data.model,
     });

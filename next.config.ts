@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
     output: "standalone",
+    transpilePackages: ["runonweb"],
     experimental: {
         proxyClientMaxBodySize: "500mb",
     },

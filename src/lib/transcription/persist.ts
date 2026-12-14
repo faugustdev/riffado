@@ -2,6 +2,10 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { aiEnhancements, recordings, transcriptions } from "@/db/schema";
 import { encryptJsonField, encryptText } from "@/lib/encryption/fields";
+import type {
+    SpeakerNameMap,
+    TranscriptSegment,
+} from "@/lib/transcription/segments";
 
 /**
  * Provenance of a transcript row, orthogonal to `transcriptionType`:
@@ -21,6 +25,10 @@ export interface UpsertTranscriptionArgs {
     recordingId: string;
     /** Plaintext transcript; this helper encrypts it at rest. */
     text: string;
+    /** Optional timestamped/diarized segments; encrypted at rest. */
+    segments?: TranscriptSegment[] | null;
+    /** Optional custom speaker name map; encrypted at rest. */
+    speakerNames?: SpeakerNameMap | null;
     detectedLanguage: string | null;
     source: TranscriptSource;
     provider: string;
@@ -71,6 +79,8 @@ export async function upsertTranscription(
         userId,
         recordingId,
         text,
+        segments,
+        speakerNames,
         detectedLanguage,
         source,
         provider,
@@ -109,12 +119,22 @@ export async function upsertTranscription(
                 .limit(1);
 
             const encryptedText = encryptText(text);
+            const encryptedSegments =
+                segments && segments.length > 0
+                    ? encryptJsonField(segments)
+                    : null;
+            const encryptedSpeakerNames =
+                speakerNames && Object.keys(speakerNames).length > 0
+                    ? encryptJsonField(speakerNames)
+                    : null;
 
             if (current) {
                 await tx
                     .update(transcriptions)
                     .set({
                         text: encryptedText,
+                        segments: encryptedSegments,
+                        speakerNames: encryptedSpeakerNames,
                         detectedLanguage,
                         transcriptionType,
                         provider,
@@ -132,6 +152,8 @@ export async function upsertTranscription(
                     recordingId,
                     userId,
                     text: encryptedText,
+                    segments: encryptedSegments,
+                    speakerNames: encryptedSpeakerNames,
                     detectedLanguage,
                     transcriptionType,
                     provider,

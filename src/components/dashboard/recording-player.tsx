@@ -1,6 +1,6 @@
 "use client";
 
-import { type Ref, useImperativeHandle } from "react";
+import { type Ref, useEffect, useImperativeHandle } from "react";
 import {
     RecordingPlayerControls,
     SKIP_SECONDS,
@@ -22,6 +22,8 @@ interface RecordingPlayerProps extends PlayerPreferences {
     recording: Recording;
     /** Called when playback ends and auto-play-next is on. */
     onEnded?: () => void;
+    /** Receives playback position in seconds as audio plays or seeks. */
+    onTimeUpdate?: (seconds: number) => void;
     /** Receives the player's handle, for play-from-here elsewhere. */
     controlRef?: Ref<RecordingPlayerHandle>;
     className?: string;
@@ -40,6 +42,7 @@ interface RecordingPlayerProps extends PlayerPreferences {
 export function RecordingPlayer({
     recording,
     onEnded,
+    onTimeUpdate,
     initialPlaybackSpeed = 1.0,
     initialVolume = 75,
     initialAutoPlayNext = false,
@@ -70,6 +73,10 @@ export function RecordingPlayer({
     });
 
     useImperativeHandle(controlRef, () => ({ playFrom }), [playFrom]);
+
+    useEffect(() => {
+        onTimeUpdate?.(currentTime);
+    }, [currentTime, onTimeUpdate]);
 
     // Arrow keys take the same step as the skip buttons.
     usePlaybackKeyboard({

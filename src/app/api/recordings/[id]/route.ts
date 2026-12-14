@@ -8,13 +8,21 @@ import {
     webhookDeliveries,
 } from "@/db/schema";
 import { requireApiSession } from "@/lib/auth-server";
-import { decryptText, encryptText } from "@/lib/encryption/fields";
+import {
+    decryptJsonField,
+    decryptText,
+    encryptText,
+} from "@/lib/encryption/fields";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
 import {
     MAX_RECORDING_TITLE_LENGTH,
     normalizeRecordingTitle,
 } from "@/lib/recordings/filename";
 import { createUserStorageProvider } from "@/lib/storage/factory";
+import type {
+    SpeakerNameMap,
+    TranscriptSegment,
+} from "@/lib/transcription/segments";
 import { emitEvent } from "@/lib/webhooks/emit";
 import { createRedactedWebhookPayload } from "@/lib/webhooks/payload";
 
@@ -69,7 +77,18 @@ export const GET = apiHandler<IdContext>(async (request, context) => {
             filename: decryptText(recording.filename),
         },
         transcription: transcription
-            ? { ...transcription, text: decryptText(transcription.text) }
+            ? {
+                  ...transcription,
+                  text: decryptText(transcription.text),
+                  segments:
+                      decryptJsonField<TranscriptSegment[]>(
+                          transcription.segments,
+                      ) ?? null,
+                  speakerNames:
+                      decryptJsonField<SpeakerNameMap>(
+                          transcription.speakerNames,
+                      ) ?? null,
+              }
             : null,
     });
 });

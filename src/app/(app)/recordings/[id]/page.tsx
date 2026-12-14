@@ -10,8 +10,12 @@ import {
     userSettings,
 } from "@/db/schema";
 import { requireAuth } from "@/lib/auth-server";
-import { decryptText } from "@/lib/encryption/fields";
+import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import { env } from "@/lib/env";
+import type {
+    SpeakerNameMap,
+    TranscriptSegment,
+} from "@/lib/transcription/segments";
 import { resolvePrimaryTranscript } from "@/lib/v1/serialize";
 
 interface RecordingDetailPageProps {
@@ -112,6 +116,8 @@ export default async function RecordingDetailPage({
     ].map((t) => ({
         source: t.source,
         text: decryptText(t.text),
+        segments: decryptJsonField<TranscriptSegment[]>(t.segments) ?? null,
+        speakerNames: decryptJsonField<SpeakerNameMap>(t.speakerNames) ?? null,
         language: t.detectedLanguage || undefined,
         provider: t.provider,
         transcriptionType: t.transcriptionType,

@@ -13,12 +13,18 @@ import {
 import type { RecordingTranscript } from "@/components/recording/types";
 import type { Provider } from "@/components/settings-sections/providers-section";
 import type { SummaryPrompts } from "@/hooks/use-summary-prompts";
+import type {
+    SpeakerNameMap,
+    TranscriptSegment,
+} from "@/lib/transcription/segments";
 import { cn } from "@/lib/utils";
 import type { Recording } from "@/types/recording";
 
 /** Transcript fields the dashboard loads per recording. */
 export interface TranscriptionData {
     text?: string;
+    segments?: TranscriptSegment[] | null;
+    speakerNames?: SpeakerNameMap | null;
     language?: string;
     source?: string;
     provider?: string;
@@ -105,6 +111,9 @@ export function WorkstationDetailPane({
                       {
                           source: currentTranscription.source ?? "riffado",
                           text: currentTranscription.text,
+                          segments: currentTranscription.segments ?? null,
+                          speakerNames:
+                              currentTranscription.speakerNames ?? null,
                           language: currentTranscription.language,
                           provider: currentTranscription.provider,
                           transcriptionType:
