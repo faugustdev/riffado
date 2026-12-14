@@ -1,7 +1,7 @@
 "use client";
 
 import { Command, defaultFilter } from "cmdk";
-import { Search } from "lucide-react";
+import { Loader2, Search, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActionsGroup,
@@ -14,11 +14,23 @@ import {
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { DateTimeFormat } from "@/lib/format-date";
 import { filterRecordingsByQuery } from "@/lib/recordings/search";
+import {
+    type SemanticIndexProgress,
+    searchLibraryLocally,
+} from "@/lib/search/browser-semantic-index";
+import type { SemanticMatch } from "@/lib/search/transcript-chunks";
+import type {
+    SpeakerNameMap,
+    TranscriptSegment,
+} from "@/lib/transcription/segments";
+import { cn } from "@/lib/utils";
 import type { Recording } from "@/types/recording";
 import "@/components/dashboard/command-palette.css";
 
 interface TranscriptionData {
     text?: string;
+    segments?: TranscriptSegment[] | null;
+    speakerNames?: SpeakerNameMap | null;
     language?: string;
 }
 
@@ -72,9 +84,88 @@ export function CommandPalette({
     // library search (title and full transcript), and actions keep
     // cmdk's fuzzy match on their labels.
     const [search, setSearch] = useState("");
+    const [semanticMode, setSemanticMode] = useState(false);
+    const [semanticMatches, setSemanticMatches] = useState<SemanticMatch[]>([]);
+    const [semanticProgress, setSemanticProgress] =
+        useState<SemanticIndexProgress | null>(null);
+    const [semanticBusy, setSemanticBusy] = useState(false);
+
     useEffect(() => {
-        if (!open) setSearch("");
+        if (!open) {
+            setSearch("");
+            setSemanticMatches([]);
+            setSemanticProgress(null);
+            setSemanticBusy(false);
+        }
     }, [open]);
+
+    const recordingById = useMemo(
+        () => new Map(recordings.map((r) => [r.id, r])),
+        [recordings],
+    );
+
+    useEffect(() => {
+        if (!open || !semanticMode) {
+            setSemanticMatches([]);
+            setSemanticBusy(false);
+            setSemanticProgress(null);
+            return;
+        }
+        const query = search.trim();
+        if (query.length < 3) {
+            setSemanticMatches([]);
+            setSemanticBusy(false);
+            return;
+        }
+
+        let cancelled = false;
+        const timer = setTimeout(() => {
+            const inputs = recordings
+                .map((r) => {
+                    const tr = transcriptions.get(r.id);
+                    if (!tr?.text) return null;
+                    return {
+                        recordingId: r.id,
+                        recordingTitle: r.filename,
+                        text: tr.text,
+                        segments: tr.segments ?? null,
+                        speakerNames: tr.speakerNames ?? null,
+                    };
+                })
+                .filter((x): x is NonNullable<typeof x> => x !== null);
+
+            if (inputs.length === 0) {
+                setSemanticMatches([]);
+                return;
+            }
+
+            setSemanticBusy(true);
+            void searchLibraryLocally(inputs, query, {
+                topK: 8,
+                minScore: 0.14,
+                onProgress: (info) => {
+                    if (!cancelled) setSemanticProgress(info);
+                },
+            })
+                .then((matches) => {
+                    if (!cancelled) setSemanticMatches(matches);
+                })
+                .catch(() => {
+                    if (!cancelled) setSemanticMatches([]);
+                })
+                .finally(() => {
+                    if (!cancelled) {
+                        setSemanticBusy(false);
+                        setSemanticProgress(null);
+                    }
+                });
+        }, 300);
+
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [open, semanticMode, search, recordings, transcriptions]);
     const matchingRecordings = useMemo(
         () => filterRecordingsByQuery(recordings, transcriptions, search),
         [recordings, transcriptions, search],
@@ -152,18 +243,99 @@ export function CommandPalette({
                         <Command.Input
                             value={search}
                             onValueChange={setSearch}
-                            placeholder="Search recordings, transcripts and actions"
+                            placeholder={
+                                semanticMode
+                                    ? "Semantic search by concept across transcripts (local)"
+                                    : "Search recordings, transcripts and actions"
+                            }
                             className="min-w-0 flex-1 bg-transparent text-base leading-5.5 text-strong outline-none placeholder:text-muted-foreground"
                         />
+                        <button
+                            type="button"
+                            onClick={() => setSemanticMode((v) => !v)}
+                            aria-pressed={semanticMode}
+                            title="Toggle local semantic search powered by runonweb/embed (all-MiniLM-L6-v2, $0)"
+                            className={cn(
+                                "squircle inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-small)] border px-2 py-1 text-xs font-medium transition-colors",
+                                semanticMode
+                                    ? "border-strong/30 bg-surface text-strong"
+                                    : "border-border bg-transparent text-muted-foreground hover:text-strong",
+                            )}
+                        >
+                            {semanticBusy ? (
+                                <Loader2 className="size-3 animate-spin" />
+                            ) : (
+                                <Sparkles className="size-3" />
+                            )}
+                            Semantic
+                        </button>
                     </div>
 
                     <Command.List className="max-h-[min(60vh,560px)] overflow-y-auto px-2 pt-1 pb-2">
                         <Command.Empty>
-                            No matches.
+                            {semanticBusy
+                                ? semanticProgress?.status === "loading-model"
+                                    ? `Loading local embeddings${typeof semanticProgress.progress === "number" && semanticProgress.progress > 0 ? ` (${semanticProgress.progress}%)` : ""}…`
+                                    : semanticProgress?.completed &&
+                                        semanticProgress?.total
+                                      ? `Indexing transcripts (${semanticProgress.completed}/${semanticProgress.total})…`
+                                      : "Searching semantically…"
+                                : "No matches."}
                             <div className="cmd-empty-hint">
-                                Try searching by something you talked about.
+                                {semanticMode
+                                    ? "Describe an idea or topic even without exact keywords."
+                                    : "Try searching by something you talked about, or enable Semantic."}
                             </div>
                         </Command.Empty>
+
+                        {semanticMode && semanticMatches.length > 0 ? (
+                            <Command.Group heading="Semantic matches">
+                                {semanticMatches.map((match) => {
+                                    const rec = recordingById.get(
+                                        match.chunk.recordingId,
+                                    );
+                                    if (!rec) return null;
+                                    return (
+                                        <Command.Item
+                                            key={match.chunk.id}
+                                            value={`semantic:${match.chunk.id}`}
+                                            onSelect={runAction(() =>
+                                                onSelectRecording(rec),
+                                            )}
+                                            className="flex flex-col items-start gap-1 py-2"
+                                        >
+                                            <div className="flex w-full items-center justify-between gap-2">
+                                                <span className="truncate font-medium text-strong">
+                                                    {match.chunk.recordingTitle.replace(
+                                                        /\.[^.]+$/,
+                                                        "",
+                                                    )}
+                                                </span>
+                                                <div className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
+                                                    {match.chunk.timestamp ? (
+                                                        <span className="rounded bg-accent/70 px-1.5 py-0.5 font-mono text-strong">
+                                                            {
+                                                                match.chunk
+                                                                    .timestamp
+                                                            }
+                                                        </span>
+                                                    ) : null}
+                                                    <span>
+                                                        {Math.round(
+                                                            match.score * 100,
+                                                        )}
+                                                        %
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <p className="line-clamp-2 text-xs text-subtle">
+                                                {match.chunk.text}
+                                            </p>
+                                        </Command.Item>
+                                    );
+                                })}
+                            </Command.Group>
+                        ) : null}
 
                         <RecordingsGroup
                             recordings={visibleRecordings}

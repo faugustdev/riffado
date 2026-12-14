@@ -19,6 +19,7 @@ import {
     transcriptOriginLabel,
 } from "@/components/recording/format";
 import { confirmDeleteRecording } from "@/components/recording/recording-actions";
+import { RecordingAskAiTab } from "@/components/recording/recording-ask-ai";
 import { RecordingMindMapTab } from "@/components/recording/recording-mindmap";
 import { RecordingOverviewTab } from "@/components/recording/recording-overview";
 import { RecordingTopBar } from "@/components/recording/recording-top-bar";
@@ -39,7 +40,7 @@ import type {
 import { cn } from "@/lib/utils";
 import type { Recording } from "@/types/recording";
 
-type Tab = "overview" | "mindmap" | "transcript";
+type Tab = "overview" | "mindmap" | "ask" | "transcript";
 
 /**
  * An action a library row asked the reader to run once it shows that
@@ -375,6 +376,7 @@ export function RecordingView({
                                 />
                                 <TabTrigger value="overview" label="Overview" />
                                 <TabTrigger value="mindmap" label="Mind Map" />
+                                <TabTrigger value="ask" label="Ask AI" />
                                 <TabTrigger
                                     value="transcript"
                                     label="Transcript"
@@ -430,6 +432,21 @@ export function RecordingView({
                                         void handleGenerateMindMap()
                                     }
                                     onDelete={() => void handleDeleteMindMap()}
+                                    transcribe={transcribe}
+                                />
+                            </TabsPrimitive.Content>
+                            <TabsPrimitive.Content
+                                value="ask"
+                                className={TAB_PANEL_CLASS}
+                            >
+                                <RecordingAskAiTab
+                                    recordingId={recording.id}
+                                    recordingTitle={displayTitle(
+                                        recording.filename,
+                                    )}
+                                    transcript={active}
+                                    providerState={summaryProviderState}
+                                    onPlayFrom={playFrom}
                                     transcribe={transcribe}
                                 />
                             </TabsPrimitive.Content>
