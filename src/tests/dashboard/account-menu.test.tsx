@@ -57,12 +57,13 @@ describe("UserMenu", () => {
         expect(menu.queryByRole("menuitem", { name: /Settings/ })).toBeNull();
     });
 
-    it("has the about links, the source offer and the licence", () => {
+    it("has the language submenu, the about links, the source offer and the licence", () => {
         const menu = openMenu({});
         const items = menu
             .getAllByRole("menuitem")
             .map((item) => item.textContent?.trim());
         expect(items).toEqual([
+            "LanguageEnglish",
             "Keyboard shortcuts?",
             "Docs",
             "Changelog",
