@@ -78,7 +78,7 @@ export const ES_PLAYER: Record<keyof typeof EN_PLAYER, string> = {
     "player.ask.localRagFact": "RAG local",
     "player.ask.excerpt": "Fragmento",
 
-    // Mind map tab: zoom and export controls
+    // Mind map tab: zoom, layout, search, edit, and export controls
     "player.mindmap.exportPngFailed": "No se pudo exportar PNG",
     "player.mindmap.zoomIn": "Acercar",
     "player.mindmap.zoomOut": "Alejar",
@@ -87,6 +87,31 @@ export const ES_PLAYER: Record<keyof typeof EN_PLAYER, string> = {
     "player.mindmap.expandAllTitle": "Expandir todas las ramas",
     "player.mindmap.collapseSubTitle": "Colapsar subramas",
     "player.mindmap.forRecordingAria": "Mapa mental de {title}",
+    "player.mindmap.layoutBalanced": "Equilibrado",
+    "player.mindmap.layoutTree": "Árbol",
+    "player.mindmap.layoutToggleTitle":
+        "Cambiar entre mapa mental equilibrado y árbol de izquierda a derecha",
+    "player.mindmap.searchPlaceholder": "Buscar nodos…",
+    "player.mindmap.searchAria": "Buscar nodos del mapa mental",
+    "player.mindmap.searchClear": "Limpiar búsqueda",
+    "player.mindmap.searchMatches": "{current}/{total}",
+    "player.mindmap.searchNoMatches": "Sin resultados",
+    "player.mindmap.nextMatch": "Siguiente coincidencia",
+    "player.mindmap.nodeCount": "{visible}/{total} nodos",
+    "player.mindmap.jumpToAudio": "Reproducir desde {time}",
+    "player.mindmap.editNode": "Editar",
+    "player.mindmap.addChild": "Añadir hijo",
+    "player.mindmap.deleteNode": "Eliminar",
+    "player.mindmap.saveChanges": "Guardar",
+    "player.mindmap.cancel": "Cancelar",
+    "player.mindmap.editPlaceholder": "Texto del nodo (opcional [mm:ss])",
+    "player.mindmap.addChildPlaceholder": "Nuevo elemento de rama…",
+    "player.mindmap.saved": "Mapa mental guardado",
+    "player.mindmap.saveFailed": "No se pudo guardar el mapa mental",
+    "player.mindmap.expandBranchAria": "Expandir {label}",
+    "player.mindmap.collapseBranchAria": "Colapsar {label}",
+    "player.mindmap.hintOverhaul":
+        "Rueda para zoom · Arrastra para mover · Clic en un nodo para editar · Clic en [mm:ss] para reproducir",
 
     // Highlights & slides on a recording
     "player.liveNotes.saveFailed": "No se pudieron guardar las notas",

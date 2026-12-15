@@ -73,7 +73,7 @@ export const EN_PLAYER = {
     "player.ask.localRagFact": "Local RAG",
     "player.ask.excerpt": "Excerpt",
 
-    // Mind map tab: zoom and export controls
+    // Mind map tab: zoom, layout, search, edit, and export controls
     "player.mindmap.exportPngFailed": "Failed to export PNG",
     "player.mindmap.zoomIn": "Zoom in",
     "player.mindmap.zoomOut": "Zoom out",
@@ -82,6 +82,31 @@ export const EN_PLAYER = {
     "player.mindmap.expandAllTitle": "Expand all branches",
     "player.mindmap.collapseSubTitle": "Collapse sub-branches",
     "player.mindmap.forRecordingAria": "Mind map for {title}",
+    "player.mindmap.layoutBalanced": "Balanced",
+    "player.mindmap.layoutTree": "Tree",
+    "player.mindmap.layoutToggleTitle":
+        "Switch between balanced mind map and left-to-right tree",
+    "player.mindmap.searchPlaceholder": "Search nodes…",
+    "player.mindmap.searchAria": "Search mind map nodes",
+    "player.mindmap.searchClear": "Clear search",
+    "player.mindmap.searchMatches": "{current}/{total}",
+    "player.mindmap.searchNoMatches": "No matches",
+    "player.mindmap.nextMatch": "Next match",
+    "player.mindmap.nodeCount": "{visible}/{total} nodes",
+    "player.mindmap.jumpToAudio": "Play from {time}",
+    "player.mindmap.editNode": "Edit",
+    "player.mindmap.addChild": "Add child",
+    "player.mindmap.deleteNode": "Delete",
+    "player.mindmap.saveChanges": "Save",
+    "player.mindmap.cancel": "Cancel",
+    "player.mindmap.editPlaceholder": "Node text (optional [mm:ss])",
+    "player.mindmap.addChildPlaceholder": "New branch item…",
+    "player.mindmap.saved": "Mind map saved",
+    "player.mindmap.saveFailed": "Failed to save mind map",
+    "player.mindmap.expandBranchAria": "Expand {label}",
+    "player.mindmap.collapseBranchAria": "Collapse {label}",
+    "player.mindmap.hintOverhaul":
+        "Scroll to zoom · Drag to pan · Click a node to edit · Click timestamps to play",
 
     // Highlights & slides on a recording
     "player.liveNotes.saveFailed": "Failed to save notes",

@@ -186,6 +186,7 @@ export function RecordingView({
         handleDeleteNote,
         handleGenerateMindMap,
         handleDeleteMindMap,
+        handleUpdateMindMap,
     } = useTranscriptionSummary({
         recordingId: recording.id,
         transcriptionText: active?.text,
@@ -459,6 +460,8 @@ export function RecordingView({
                                         void handleGenerateMindMap()
                                     }
                                     onDelete={() => void handleDeleteMindMap()}
+                                    onPlayFrom={playFrom}
+                                    onSave={handleUpdateMindMap}
                                     transcribe={transcribe}
                                 />
                             </TabsPrimitive.Content>

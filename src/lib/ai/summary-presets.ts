@@ -349,19 +349,19 @@ export function getAiOutputLanguageDirective(
 
 export const MIND_MAP_PROMPT_ID = "mind-map";
 
-export const MIND_MAP_PROMPT = `Create a clear, concise hierarchical mind map of this audio transcription in Markdown format for visualization with Markmap.
+export const MIND_MAP_PROMPT = `Create a clear, scannable hierarchical mind map of this audio transcription in Markdown format.
 
 Rules:
-- Start with a single level-1 heading (# Title) summarizing the central topic in 3-8 words.
-- Use 4 to 7 level-2 headings (## Main Theme) for the primary branches.
-- Under each branch, use level-3 headings (### Subtopic) or concise bullet points (- Short key idea) of 3 to 10 words each.
-- Keep every node short and scannable (no long paragraphs, no Markdown tables, no code blocks).
-- Include [mm:ss] timestamps on main branches when timestamps appear in the transcription.
-- Stay strictly grounded in the transcription and keep the total mind map concise (under 60 nodes).
+- Start with a single level-1 heading (# Title) summarizing the central topic in 3-7 words.
+- Use 4 to 6 level-2 headings (## Main Theme) for the primary branches.
+- Under each branch, use 2 to 4 level-3 headings (### Subtopic) or concise bullet points (- Short key idea) of 3 to 9 words each.
+- Keep every node punchy and scannable (no long paragraphs, no Markdown tables, no code blocks).
+- Attach real [mm:ss] timestamps from the transcription to main branches and key subtopics whenever timestamps appear (never invent timestamps).
+- Stay strictly grounded in the transcription and keep the total mind map concise (25 to 55 nodes).
 
 Respond in valid JSON (no outer code fences) placing the hierarchical Markdown inside the "summary" field:
 {
-  "summary": "# Central Topic\\n\\n## Main Branch 1 [00:00]\\n- Key idea A\\n- Key idea B\\n\\n## Main Branch 2 [08:15]\\n### Subtopic\\n- Supporting point",
+  "summary": "# Central Topic\\n\\n## Main Branch 1 [00:00]\\n- Key idea A [01:20]\\n- Key idea B [03:45]\\n\\n## Main Branch 2 [08:15]\\n### Subtopic [09:10]\\n- Supporting point",
   "keyPoints": [],
   "actionItems": []
 }

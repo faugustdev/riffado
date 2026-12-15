@@ -691,6 +691,68 @@ export function useTranscriptionSummary({
         [deleteNotes],
     );
 
+    const handleUpdateMindMap = useCallback(
+        async (nextMarkdown: string): Promise<boolean> => {
+            if (!recordingId) return false;
+            const targetId = recordingId;
+            const trimmed = nextMarkdown.trim();
+            if (!trimmed) return false;
+
+            const previousNotes = allNotes;
+            setAllNotes((prev) =>
+                prev.map((n) =>
+                    n.promptId === MIND_MAP_PROMPT_ID
+                        ? { ...n, summary: trimmed }
+                        : n,
+                ),
+            );
+
+            try {
+                const response = await fetch(
+                    `/api/recordings/${targetId}/summary`,
+                    {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            promptId: MIND_MAP_PROMPT_ID,
+                            summary: trimmed,
+                        }),
+                    },
+                );
+                if (!response.ok) {
+                    throw new Error("Failed to update mind map");
+                }
+                const saved = (await response.json()) as SummaryNote;
+                if (
+                    shouldApplySummaryToView(recordingIdRef.current, targetId)
+                ) {
+                    setAllNotes((prev) => {
+                        const idx = prev.findIndex(
+                            (n) => n.promptId === MIND_MAP_PROMPT_ID,
+                        );
+                        if (idx >= 0) {
+                            const copy = [...prev];
+                            copy[idx] = { ...copy[idx], ...saved };
+                            return copy;
+                        }
+                        return [...prev, saved];
+                    });
+                    toast.success(t("player.mindmap.saved"));
+                }
+                return true;
+            } catch {
+                if (
+                    shouldApplySummaryToView(recordingIdRef.current, targetId)
+                ) {
+                    setAllNotes(previousNotes);
+                    toast.error(t("player.mindmap.saveFailed"));
+                }
+                return false;
+            }
+        },
+        [recordingId, allNotes, t],
+    );
+
     /**
      * Imperative re-fetch trigger. Use after a re-transcribe call
      * where the server may already have re-summarized -- bumping the
@@ -735,6 +797,7 @@ export function useTranscriptionSummary({
         handleDeleteNote,
         handleGenerateMindMap,
         handleDeleteMindMap,
+        handleUpdateMindMap,
         refetchSummary,
     };
 }

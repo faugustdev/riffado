@@ -21,6 +21,7 @@ import {
     SSE_HEARTBEAT,
     type SummaryStreamEvent,
 } from "@/lib/summary/stream-events";
+import { upsertEnhancement } from "@/lib/transcription/persist";
 
 type IdContext = { params: Promise<{ id: string }> };
 
@@ -259,6 +260,89 @@ export const GET = apiHandler<IdContext>(async (request, context) => {
         createdAt: primary.createdAt,
         updatedAt: primary.updatedAt,
         notes,
+    });
+});
+
+// PATCH - Update an existing note's Markdown content (e.g. edited mind map)
+export const PATCH = apiHandler<IdContext>(async (request, context) => {
+    const session = await requireApiSession(request);
+    const { id } = await (context as IdContext).params;
+
+    const body = (await request.json().catch(() => null)) as {
+        promptId?: unknown;
+        summary?: unknown;
+    } | null;
+
+    const promptId =
+        typeof body?.promptId === "string" && body.promptId.trim()
+            ? body.promptId.trim()
+            : MIND_MAP_PROMPT_ID;
+    const nextSummary =
+        typeof body?.summary === "string" ? body.summary.trim() : "";
+
+    if (!nextSummary) {
+        throw new AppError(
+            ErrorCode.INVALID_INPUT,
+            "Summary content cannot be empty",
+            400,
+        );
+    }
+
+    const [existing] = await db
+        .select()
+        .from(aiEnhancements)
+        .where(
+            and(
+                eq(aiEnhancements.recordingId, id),
+                eq(aiEnhancements.userId, session.user.id),
+                eq(aiEnhancements.promptId, promptId),
+            ),
+        )
+        .limit(1);
+
+    const title = existing?.title
+        ? decryptText(existing.title)
+        : getSummaryPromptLabel(promptId);
+    const keyPoints = existing?.keyPoints
+        ? (decryptJsonField<string[]>(existing.keyPoints) ?? [])
+        : [];
+    const actionItems = existing?.actionItems
+        ? (decryptJsonField<string[]>(existing.actionItems) ?? [])
+        : [];
+
+    const source = existing?.source === "plaud" ? "plaud" : "riffado";
+
+    const { committed, id: noteId } = await upsertEnhancement({
+        userId: session.user.id,
+        recordingId: id,
+        promptId,
+        title: title || getSummaryPromptLabel(promptId),
+        summary: nextSummary,
+        keyPoints,
+        actionItems,
+        source,
+        provider: existing?.provider || "manual",
+        model: existing?.model || "edited",
+    });
+
+    if (!committed) {
+        throw new AppError(
+            ErrorCode.RECORDING_NOT_FOUND,
+            "Recording not found",
+            404,
+        );
+    }
+
+    return NextResponse.json({
+        id: noteId || existing?.id || promptId,
+        promptId,
+        title: title || getSummaryPromptLabel(promptId),
+        summary: nextSummary,
+        keyPoints,
+        actionItems,
+        provider: existing?.provider || "manual",
+        model: existing?.model || "edited",
+        source,
     });
 });
 
