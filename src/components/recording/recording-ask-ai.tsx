@@ -10,7 +10,8 @@ import {
     Sparkles,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useConfirm } from "@/components/confirm-dialog";
 import { useI18n } from "@/components/i18n-provider";
 import { providerDisplayName } from "@/components/recording/format";
 import {
@@ -23,7 +24,16 @@ import type {
 } from "@/components/recording/types";
 import { RichMarkdown } from "@/components/recordings/rich-content";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { getApiErrorMessage } from "@/lib/api-errors";
+import {
+    type AskMessage,
+    fromStoredAskMessages,
+    readAskEphemeralPreference,
+    type StoredAskMessage,
+    toStoredAskMessages,
+    writeAskEphemeralPreference,
+} from "@/lib/ask/history";
 import {
     getIndexedChunkCount,
     type SemanticIndexProgress,
@@ -33,16 +43,6 @@ import type { SemanticMatch } from "@/lib/search/transcript-chunks";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-interface AskMessage {
-    id: string;
-    role: "user" | "assistant";
-    content: string;
-    sources?: SemanticMatch[];
-    provider?: string;
-    model?: string;
-    usedRag?: boolean;
-}
-
 interface RecordingAskAiTabProps {
     recordingId: string;
     recordingTitle: string;
@@ -51,6 +51,8 @@ interface RecordingAskAiTabProps {
     onPlayFrom?: (seconds: number) => void;
     transcribe: TranscribeOptions;
 }
+
+type SaveState = "idle" | "saving" | "saved" | "error";
 
 const STARTER_QUESTION_KEYS = [
     "ask.starter1",
@@ -81,6 +83,8 @@ function indexProgressLabel(
 /**
  * Per-recording Ask AI chat panel powered by local browser RAG (`runonweb/embed`)
  * and the user's configured AI provider, with clickable `[mm:ss]` audio citations.
+ * The conversation is saved (encrypted) with the recording after every turn unless
+ * the user switches the tab to ephemeral mode, which deletes the saved copy.
  */
 export function RecordingAskAiTab({
     recordingId,
@@ -91,6 +95,7 @@ export function RecordingAskAiTab({
     transcribe,
 }: RecordingAskAiTabProps) {
     const { t } = useI18n();
+    const confirm = useConfirm();
     const [messages, setMessages] = useState<AskMessage[]>([]);
     const [input, setInput] = useState("");
     const [useLocalRag, setUseLocalRag] = useState(true);
@@ -103,13 +108,236 @@ export function RecordingAskAiTab({
     const [indexedCount, setIndexedCount] = useState(() =>
         getIndexedChunkCount(recordingId),
     );
+    const [ephemeral, setEphemeral] = useState(false);
+    const [loadingHistory, setLoadingHistory] = useState(false);
+    const [hasSavedCopy, setHasSavedCopy] = useState(false);
+    const [saveState, setSaveState] = useState<SaveState>("idle");
+
+    const messagesRef = useRef<AskMessage[]>([]);
+    const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+    const loadSeqRef = useRef(0);
+    const tRef = useRef(t);
+    const titleRef = useRef(recordingTitle);
+
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
+
+    useEffect(() => {
+        titleRef.current = recordingTitle;
+    }, [recordingTitle]);
+
+    const replaceMessages = useCallback((next: AskMessage[]) => {
+        messagesRef.current = next;
+        setMessages(next);
+    }, []);
+
+    const appendMessage = useCallback(
+        (message: AskMessage) => {
+            replaceMessages([...messagesRef.current, message]);
+        },
+        [replaceMessages],
+    );
+
+    const fetchSavedHistory = useCallback(async (): Promise<{
+        messages: StoredAskMessage[];
+    }> => {
+        const response = await fetch(
+            `/api/recordings/${recordingId}/ask-history`,
+        );
+        if (!response.ok) {
+            throw new Error(
+                await getApiErrorMessage(
+                    response,
+                    tRef.current("ask.historyLoadFailed"),
+                ),
+            );
+        }
+        return (await response.json()) as { messages: StoredAskMessage[] };
+    }, [recordingId]);
+
+    const deleteSavedHistory = useCallback(async () => {
+        await saveChainRef.current;
+        const response = await fetch(
+            `/api/recordings/${recordingId}/ask-history`,
+            { method: "DELETE" },
+        );
+        if (!response.ok) {
+            throw new Error(
+                await getApiErrorMessage(
+                    response,
+                    tRef.current("ask.historyDeleteFailed"),
+                ),
+            );
+        }
+        setHasSavedCopy(false);
+        setSaveState("idle");
+    }, [recordingId]);
+
+    const persistConversation = useCallback(
+        (next: AskMessage[]) => {
+            if (next.length === 0) {
+                void deleteSavedHistory().catch((err: unknown) => {
+                    toast.error(
+                        err instanceof Error
+                            ? err.message
+                            : tRef.current("ask.historySaveFailed"),
+                    );
+                });
+                return;
+            }
+            const payload = JSON.stringify({
+                messages: toStoredAskMessages(next),
+            });
+            setSaveState("saving");
+            const run = async () => {
+                const response = await fetch(
+                    `/api/recordings/${recordingId}/ask-history`,
+                    {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: payload,
+                    },
+                );
+                if (!response.ok) {
+                    throw new Error(
+                        await getApiErrorMessage(
+                            response,
+                            tRef.current("ask.historySaveFailed"),
+                        ),
+                    );
+                }
+                const data = (await response.json()) as {
+                    messages: unknown[];
+                };
+                setHasSavedCopy(data.messages.length > 0);
+                setSaveState("saved");
+            };
+            saveChainRef.current = saveChainRef.current
+                .then(run, run)
+                .catch((err: unknown) => {
+                    setSaveState("error");
+                    toast.error(
+                        err instanceof Error
+                            ? err.message
+                            : tRef.current("ask.historySaveFailed"),
+                    );
+                });
+        },
+        [recordingId, deleteSavedHistory],
+    );
+
+    const usable = Boolean(transcript?.text) && providerState !== "missing";
 
     useEffect(() => {
         setMessages([]);
+        messagesRef.current = [];
         setInput("");
         setExpandedSourcesId(null);
         setIndexedCount(getIndexedChunkCount(recordingId));
+        setEphemeral(false);
+        setHasSavedCopy(false);
+        setSaveState("idle");
+        setLoadingHistory(false);
     }, [recordingId]);
+
+    useEffect(() => {
+        if (!usable) return;
+        const seq = ++loadSeqRef.current;
+        const prefersEphemeral = readAskEphemeralPreference(recordingId);
+        setEphemeral(prefersEphemeral);
+        if (prefersEphemeral) return;
+
+        let cancelled = false;
+        setLoadingHistory(true);
+        fetchSavedHistory()
+            .then((data) => {
+                if (cancelled || seq !== loadSeqRef.current) return;
+                const restored = fromStoredAskMessages(
+                    data.messages,
+                    recordingId,
+                    titleRef.current,
+                );
+                replaceMessages(restored);
+                setHasSavedCopy(restored.length > 0);
+            })
+            .catch((err: unknown) => {
+                if (cancelled) return;
+                toast.error(
+                    err instanceof Error
+                        ? err.message
+                        : tRef.current("ask.historyLoadFailed"),
+                );
+            })
+            .finally(() => {
+                if (!cancelled) setLoadingHistory(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [recordingId, usable, fetchSavedHistory, replaceMessages]);
+
+    const handleToggleEphemeral = async (next: boolean) => {
+        if (next) {
+            const serverMayHaveCopy = hasSavedCopy || saveState === "saving";
+            if (serverMayHaveCopy) {
+                const confirmed = await confirm({
+                    title: t("ask.ephemeralConfirm.title"),
+                    description: t("ask.ephemeralConfirm.body"),
+                    confirmLabel: t("ask.ephemeralConfirm.confirm"),
+                    pendingLabel: t("ask.ephemeralConfirm.pending"),
+                    destructive: true,
+                    errorMessage: t("ask.historyDeleteFailed"),
+                    onConfirm: deleteSavedHistory,
+                });
+                if (!confirmed) return;
+            } else {
+                await saveChainRef.current;
+            }
+            setEphemeral(true);
+            writeAskEphemeralPreference(recordingId, true);
+            setSaveState("idle");
+            return;
+        }
+
+        setEphemeral(false);
+        writeAskEphemeralPreference(recordingId, false);
+        if (messagesRef.current.length > 0) {
+            persistConversation(messagesRef.current);
+            return;
+        }
+        try {
+            const data = await fetchSavedHistory();
+            const restored = fromStoredAskMessages(
+                data.messages,
+                recordingId,
+                titleRef.current,
+            );
+            replaceMessages(restored);
+            setHasSavedCopy(restored.length > 0);
+        } catch (err) {
+            toast.error(
+                err instanceof Error ? err.message : t("ask.historyLoadFailed"),
+            );
+        }
+    };
+
+    const handleClear = async () => {
+        if (!ephemeral) {
+            const confirmed = await confirm({
+                title: t("ask.clearConfirm.title"),
+                description: t("ask.clearConfirm.body"),
+                confirmLabel: t("ask.clear"),
+                pendingLabel: t("ask.clearConfirm.pending"),
+                destructive: true,
+                errorMessage: t("ask.historyDeleteFailed"),
+                onConfirm: deleteSavedHistory,
+            });
+            if (!confirmed) return;
+        }
+        replaceMessages([]);
+        setExpandedSourcesId(null);
+    };
 
     if (!transcript?.text) {
         return (
@@ -143,13 +371,14 @@ export function RecordingAskAiTab({
             id: `u-${Date.now()}`,
             role: "user",
             content: question,
+            createdAt: new Date().toISOString(),
         };
-        const history = messages.slice(-6).map((m) => ({
+        const history = messagesRef.current.slice(-6).map((m) => ({
             role: m.role,
             content: m.content,
         }));
 
-        setMessages((prev) => [...prev, userMsg]);
+        appendMessage(userMsg);
         setInput("");
         setAsking(true);
 
@@ -224,13 +453,19 @@ export function RecordingAskAiTab({
                 provider: data.provider,
                 model: data.model,
                 usedRag: data.usedRag,
+                createdAt: new Date().toISOString(),
             };
-            setMessages((prev) => [...prev, assistantMsg]);
+            appendMessage(assistantMsg);
+            if (!ephemeral) {
+                persistConversation(messagesRef.current);
+            }
         } catch (err) {
             toast.error(
                 err instanceof Error ? err.message : t("player.ask.askFailed"),
             );
-            setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
+            replaceMessages(
+                messagesRef.current.filter((m) => m.id !== userMsg.id),
+            );
             setInput(question);
         } finally {
             setAsking(false);
@@ -238,10 +473,12 @@ export function RecordingAskAiTab({
         }
     };
 
+    const toggleDisabled = asking || loadingHistory;
+
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-3">
                     <button
                         type="button"
                         onClick={() => setUseLocalRag((v) => !v)}
@@ -263,6 +500,43 @@ export function RecordingAskAiTab({
                                 : t("ask.localRagOn")
                             : t("ask.fullTranscript")}
                     </button>
+                    <div
+                        className={cn(
+                            "inline-flex items-center gap-2 text-xs font-medium",
+                            ephemeral ? "text-muted-foreground" : "text-strong",
+                            toggleDisabled && "opacity-70",
+                        )}
+                        title={
+                            ephemeral
+                                ? t("ask.ephemeralTitle")
+                                : t("ask.saveHistoryTitle")
+                        }
+                    >
+                        <Switch
+                            checked={!ephemeral}
+                            disabled={toggleDisabled}
+                            onCheckedChange={(checked) =>
+                                void handleToggleEphemeral(!checked)
+                            }
+                            aria-label={t("ask.saveHistoryAria")}
+                        />
+                        <span>
+                            {ephemeral
+                                ? t("ask.ephemeral")
+                                : t("ask.saveHistory")}
+                        </span>
+                        {saveState === "saving" ? (
+                            <Loader2
+                                className="size-3 animate-spin text-muted-foreground"
+                                aria-label={t("ask.historySaving")}
+                            />
+                        ) : null}
+                        {saveState === "error" ? (
+                            <span className="text-destructive">
+                                {t("ask.historyNotSaved")}
+                            </span>
+                        ) : null}
+                    </div>
                 </div>
 
                 {messages.length > 0 ? (
@@ -271,10 +545,7 @@ export function RecordingAskAiTab({
                         variant="quiet"
                         size="compact"
                         disabled={asking}
-                        onClick={() => {
-                            setMessages([]);
-                            setExpandedSourcesId(null);
-                        }}
+                        onClick={() => void handleClear()}
                     >
                         <RotateCcw className="size-3.5" />
                         {t("ask.clear")}
@@ -282,7 +553,12 @@ export function RecordingAskAiTab({
                 ) : null}
             </div>
 
-            {messages.length === 0 ? (
+            {loadingHistory ? (
+                <div className="flex items-center gap-2 text-small text-muted-foreground">
+                    <Loader2 className="size-3.5 animate-spin" />
+                    <span>{t("ask.historyLoading")}</span>
+                </div>
+            ) : messages.length === 0 ? (
                 <div className="squircle flex flex-col gap-3 rounded-[var(--radius-control)] border border-border bg-surface/40 p-4">
                     <div className="flex items-center gap-2 text-small font-medium text-strong">
                         <MessageSquare className="size-4 text-muted-foreground" />
@@ -290,6 +566,11 @@ export function RecordingAskAiTab({
                     </div>
                     <p className="text-small text-muted-foreground">
                         {t("ask.emptySubtitle")}
+                    </p>
+                    <p className="text-xs text-subtle">
+                        {ephemeral
+                            ? t("ask.emptyEphemeralNote")
+                            : t("ask.emptySaveNote")}
                     </p>
                     <div className="flex flex-wrap gap-2 pt-1">
                         {STARTER_QUESTION_KEYS.map((key) => {

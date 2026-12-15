@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import {
     aiEnhancements,
+    recordingAskConversations,
     recordings,
     transcriptions,
     webhookDeliveries,
@@ -210,9 +211,9 @@ function isStorageNotFoundError(error: unknown): boolean {
  *    for any reason other than "already gone", abort with 500 — we do NOT
  *    tombstone, so the user can retry instead of being left with an orphan
  *    blob that storage-usage stats can't see.
- * 2. Run all DB writes (transcription rows, AI-enhancement rows, tombstone
- *    update on `recordings.deletedAt`) inside a single transaction. Either
- *    they all commit or none do, so a partial failure can't leave the user
+ * 2. Run all DB writes (transcription rows, AI-enhancement rows, Ask AI
+ *    conversations, tombstone update on `recordings.deletedAt`) inside a
+ *    single transaction. Either they all commit or none do, so a partial failure can't leave the user
  *    with a half-deleted recording (e.g. transcript gone but row still
  *    visible).
  *
@@ -306,6 +307,15 @@ export const DELETE = apiHandler<IdContext>(async (request, context) => {
                 and(
                     eq(aiEnhancements.recordingId, id),
                     eq(aiEnhancements.userId, userId),
+                ),
+            );
+
+        await tx
+            .delete(recordingAskConversations)
+            .where(
+                and(
+                    eq(recordingAskConversations.recordingId, id),
+                    eq(recordingAskConversations.userId, userId),
                 ),
             );
 

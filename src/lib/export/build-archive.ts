@@ -2,7 +2,16 @@ import { PassThrough, type Readable } from "node:stream";
 import { ZipArchive } from "archiver";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { aiEnhancements, recordings, transcriptions } from "@/db/schema";
+import {
+    aiEnhancements,
+    recordingAskConversations,
+    recordings,
+    transcriptions,
+} from "@/db/schema";
+import {
+    type StoredAskMessage,
+    sanitizeStoredAskMessages,
+} from "@/lib/ask/history";
 import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import type { RecordingLiveContext } from "@/lib/ocr/live-context";
 import type { StorageProvider } from "@/lib/storage/types";
@@ -29,6 +38,7 @@ interface ManifestRecording {
     audio: { included: boolean; path: string | null; reason?: string };
     transcript: { included: boolean; path: string | null };
     summary: { included: boolean; path: string | null };
+    askAi: { included: boolean; path: string | null };
 }
 
 function audioExtension(storagePath: string): string {
@@ -156,6 +166,26 @@ export async function buildAndUploadExportArchive(input: {
         );
     }
 
+    const userAskConversations =
+        recordingIds.length > 0
+            ? await db
+                  .select({
+                      recordingId: recordingAskConversations.recordingId,
+                      messages: recordingAskConversations.messages,
+                  })
+                  .from(recordingAskConversations)
+                  .where(eq(recordingAskConversations.userId, userId))
+            : [];
+    const askConversations = new Map<string, StoredAskMessage[]>();
+    for (const row of userAskConversations) {
+        const messages = sanitizeStoredAskMessages(
+            decryptJsonField<StoredAskMessage[]>(row.messages),
+        );
+        if (messages.length > 0) {
+            askConversations.set(row.recordingId, messages);
+        }
+    }
+
     const archive = new ZipArchive({ zlib: { level: 6 } });
     const passthrough = new PassThrough();
     // Count bytes as they flow through rather than re-reading the
@@ -252,6 +282,7 @@ export async function buildAndUploadExportArchive(input: {
             audio: { included: false, path: null },
             transcript: { included: false, path: null },
             summary: { included: false, path: null },
+            askAi: { included: false, path: null },
         };
 
         let audioExists = false;
@@ -430,6 +461,16 @@ export async function buildAndUploadExportArchive(input: {
                 Buffer.from(JSON.stringify(liveContext, null, 2), "utf-8"),
                 { name: `${folder}/live-context.json` },
             );
+        }
+
+        const askMessages = askConversations.get(recording.id);
+        if (askMessages && askMessages.length > 0) {
+            const askAiPath = `${folder}/ask-ai.json`;
+            archive.append(
+                Buffer.from(JSON.stringify(askMessages, null, 2), "utf-8"),
+                { name: askAiPath },
+            );
+            entry.askAi = { included: true, path: askAiPath };
         }
 
         manifest.recordings.push(entry);
