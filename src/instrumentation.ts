@@ -42,6 +42,10 @@ type PosthogServerModule = {
     } | null;
 };
 
+type ProcessHandlersModule = {
+    registerProcessHandlers: () => void;
+};
+
 export async function register() {
     if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
@@ -92,42 +96,14 @@ export async function register() {
         require("./lib/status/flush") as StatusRecorderModule;
     startStatusRecorder();
 
-    // Catch anything that escapes a background worker's own try/catch (or
-    // any other unexpected process-level throw) instead of only ever
-    // hitting the container log. Both no-op on self-host (no PostHog
-    // client configured).
-    const { captureServerException, getPostHogClient } =
-        require("./lib/posthog-server") as PosthogServerModule;
-
-    // `uncaughtException` means the process is in an unknown state --
-    // Node's own guidance is log then exit, never swallow-and-continue.
-    // Without an explicit exit here, adding this listener would silently
-    // change today's behavior from "process crashes, orchestrator restarts
-    // it" to "process keeps running corrupted", which is worse than not
-    // capturing at all. Capture is awaited (bounded) so the exception has
-    // a chance to actually reach PostHog before the process dies --
-    // `captureServerException`'s normal fire-and-forget shape can't
-    // guarantee that here.
-    process.on("uncaughtException", (error) => {
-        console.error("[process] uncaughtException:", error);
-        const client = getPostHogClient();
-        const flush = client
-            ? client
-                  .captureExceptionImmediate(error, "server", {
-                      source: "process:uncaughtException",
-                  })
-                  .catch(() => undefined)
-            : Promise.resolve();
-        Promise.race([flush, new Promise((r) => setTimeout(r, 3000))]).finally(
-            () => process.exit(1),
-        );
-    });
-    process.on("unhandledRejection", (reason) => {
-        console.error("[process] unhandledRejection:", reason);
-        captureServerException(reason, {
-            source: "process:unhandledRejection",
-        });
-    });
+    // Turbopack also compiles this file for the Edge Runtime and warns about
+    // Node APIs it finds in it (`process.on`, `process.exit`), even inside
+    // the `nodejs` branch. The process-level handlers therefore live in a
+    // Node-only module, loaded the same deferred way as the workers above,
+    // which keeps this file free of direct Node-only calls.
+    const { registerProcessHandlers } =
+        require("./instrumentation-node") as ProcessHandlersModule;
+    registerProcessHandlers();
 }
 
 /**

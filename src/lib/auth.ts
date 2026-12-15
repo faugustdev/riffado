@@ -11,8 +11,23 @@ import {
     sendVerifyEmail,
 } from "./notifications/email";
 import { isSmtpConfigured } from "./smtp";
+import { isBuild } from "./utils";
 
 const EMAIL_VERIFICATION_TTL_SECONDS = 24 * 60 * 60;
+
+/**
+ * `next build` instantiates Better Auth while collecting page data, and in
+ * Docker builds or deploy scripts without a `.env` neither
+ * `BETTER_AUTH_SECRET` nor `APP_URL` exists yet: Better Auth then throws on
+ * its default secret (production) and warns about the missing base URL.
+ * Only in that phase do inert placeholders stand in. They are unreachable
+ * at runtime because `env.ts` refuses to start the server without the real
+ * values. The placeholder secret is long and varied enough to satisfy
+ * Better Auth's length and entropy checks without further warnings.
+ */
+const BUILD_ONLY_AUTH_SECRET =
+    "riffado-build-phase-only-placeholder-7Kp2Xq9Zm4Vb6Nc8Tw1Yh3Jd5Gs0La";
+const BUILD_ONLY_BASE_URL = "http://build-phase-placeholder.invalid";
 
 /**
  * Email verification is enforced only on the hosted instance (and only
@@ -115,8 +130,10 @@ export const auth = betterAuth({
             },
         },
     },
-    secret: env.BETTER_AUTH_SECRET,
-    baseURL: env.APP_URL,
+    secret:
+        env.BETTER_AUTH_SECRET ??
+        (isBuild ? BUILD_ONLY_AUTH_SECRET : undefined),
+    baseURL: env.APP_URL ?? (isBuild ? BUILD_ONLY_BASE_URL : undefined),
 });
 
 export type Session = typeof auth.$Infer.Session;
