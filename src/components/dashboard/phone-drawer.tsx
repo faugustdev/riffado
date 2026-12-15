@@ -32,6 +32,7 @@ import {
     accountInitials,
     useLogOut,
 } from "@/components/dashboard/user-menu";
+import { useI18n } from "@/components/i18n-provider";
 import { LogoWordmark } from "@/components/icons/logo";
 import { ReportBugDialog } from "@/components/report-bug-dialog";
 import { cn } from "@/lib/utils";
@@ -265,6 +266,7 @@ export function PhoneDrawer({
     userName,
     returnFocusTo,
 }: PhoneDrawerProps) {
+    const { t } = useI18n();
     const { push } = useRouter();
     const logOut = useLogOut();
     const [reportOpen, setReportOpen] = useState(false);
@@ -312,12 +314,12 @@ export function PhoneDrawer({
                         {...handlers}
                     >
                         <DialogPrimitive.Title className="sr-only">
-                            Menu
+                            {t("dashboard.drawer.title")}
                         </DialogPrimitive.Title>
                         <div className="flex h-13 shrink-0 items-center justify-between pl-2.5">
                             <LogoWordmark className="h-5 w-auto text-strong" />
                             <DialogPrimitive.Close
-                                aria-label="Close menu"
+                                aria-label={t("dashboard.drawer.closeMenu")}
                                 className="motion-press squircle flex size-11 items-center justify-center rounded-[var(--radius-control)] text-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
                             >
                                 <X className="size-5" aria-hidden="true" />
@@ -341,11 +343,14 @@ export function PhoneDrawer({
                                         className="size-4.5 shrink-0 text-foreground"
                                         aria-hidden="true"
                                     />
-                                    Search
+                                    {t("nav.search")}
                                 </button>
                             ) : null}
 
-                            <nav aria-label="Library" className="flex flex-col">
+                            <nav
+                                aria-label={t("nav.library")}
+                                className="flex flex-col"
+                            >
                                 <LibraryNavItem
                                     variant="drawer"
                                     recordingCount={recordingCount}
@@ -372,7 +377,7 @@ export function PhoneDrawer({
                                 onPointerDown={onSettingsIntent}
                                 onFocus={onSettingsIntent}
                             >
-                                Settings
+                                {t("nav.settings")}
                             </DrawerButton>
                         </div>
 
@@ -386,7 +391,7 @@ export function PhoneDrawer({
                                 />
                                 <div className="flex min-w-0 flex-col gap-px select-none">
                                     <p className="truncate text-row leading-5 font-medium text-strong">
-                                        {name ?? userEmail ?? "Account"}
+                                        {name ?? userEmail ?? t("nav.account")}
                                     </p>
                                     {name && userEmail ? (
                                         <p className="truncate text-small leading-4 text-muted-foreground">
@@ -400,7 +405,7 @@ export function PhoneDrawer({
                                 className="max-md:hidden"
                                 onClick={() => closeThen(onOpenShortcuts)}
                             >
-                                Keyboard shortcuts
+                                {t("nav.keyboardShortcuts")}
                             </DrawerButton>
                             {isAdmin ? (
                                 <DrawerButton
@@ -410,7 +415,7 @@ export function PhoneDrawer({
                                         push("/admin");
                                     }}
                                 >
-                                    Admin dashboard
+                                    {t("nav.adminDashboard")}
                                 </DrawerButton>
                             ) : null}
                             <DrawerLink
@@ -418,14 +423,14 @@ export function PhoneDrawer({
                                 icon={<BookOpen aria-hidden="true" />}
                                 onClick={close}
                             >
-                                Docs
+                                {t("dashboard.links.docs")}
                             </DrawerLink>
                             <DrawerLink
                                 href="/changelog"
                                 icon={<ScrollText aria-hidden="true" />}
                                 onClick={close}
                             >
-                                Changelog
+                                {t("dashboard.links.changelog")}
                             </DrawerLink>
                             <DrawerButton
                                 icon={<Bug aria-hidden="true" />}
@@ -433,20 +438,20 @@ export function PhoneDrawer({
                                     closeThen(() => setReportOpen(true))
                                 }
                             >
-                                Report a bug
+                                {t("dashboard.links.reportBug")}
                             </DrawerButton>
                             <DrawerLink
                                 href={APP_SOURCE_URL}
                                 icon={<Code aria-hidden="true" />}
                                 onClick={close}
                             >
-                                Source code
+                                {t("dashboard.links.sourceCode")}
                             </DrawerLink>
                             <DrawerButton
                                 icon={<LogOut aria-hidden="true" />}
                                 onClick={() => void logOut()}
                             >
-                                Log out
+                                {t("nav.logOut")}
                             </DrawerButton>
                             <AppVersionLine className="px-3 pt-2 select-none" />
                         </div>

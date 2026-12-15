@@ -4,6 +4,7 @@ import { MoreHorizontal } from "lucide-react";
 import { useRef } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { BrowserTranscription } from "@/components/dashboard/transcribe-in-browser-button";
+import { useI18n } from "@/components/i18n-provider";
 import {
     displayTitle,
     formatSpokenDuration,
@@ -130,6 +131,7 @@ export function RecordingRow({
     actions: RecordingRowActions;
     registerRef: (id: string, el: HTMLElement | null) => void;
 }) {
+    const { t, locale } = useI18n();
     const confirm = useConfirm();
     const rowRef = useRef<HTMLAnchorElement | null>(null);
     const browserHere = actions.browser.runningId === recording.id;
@@ -143,11 +145,11 @@ export function RecordingRow({
               : undefined);
     const detail = inFlight
         ? inFlight === "transcribing"
-            ? "Transcribing…"
-            : "Summarizing…"
+            ? t("transcript.transcribing")
+            : t("overview.summarizing")
         : hasTranscript
           ? snippet
-          : "Not transcribed yet";
+          : t("transcript.notTranscribed");
 
     const menu: RecordingActionsState & RecordingActionHandlers = {
         recordingId: recording.id,
@@ -170,8 +172,11 @@ export function RecordingRow({
         onSummarize: (promptId) => actions.onSummarize(recording, promptId),
         onDeleteSummary: () => actions.onDeleteSummary(recording),
         onDelete: () =>
-            void confirmDeleteRecording(confirm, recording, () =>
-                onDelete(recording),
+            void confirmDeleteRecording(
+                confirm,
+                recording,
+                () => onDelete(recording),
+                locale,
             ),
     };
 
@@ -229,7 +234,9 @@ export function RecordingRow({
                         <Button
                             variant="ghost"
                             size="icon-compact"
-                            aria-label={`Actions for ${displayTitle(recording.filename)}`}
+                            aria-label={t("dashboard.row.actionsFor", {
+                                name: displayTitle(recording.filename),
+                            })}
                             className="bg-accent hover:bg-border"
                             onClick={(e) => e.stopPropagation()}
                         >

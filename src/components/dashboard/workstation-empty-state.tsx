@@ -3,6 +3,7 @@
 import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { type DragEvent, type ReactNode, useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import {
     PlaudConnectDialog,
     type PlaudConnectView,
@@ -71,6 +72,7 @@ export function WorkstationEmptyState({
     providers,
     onRequestProviders,
 }: Props) {
+    const { t } = useI18n();
     const [connectView, setConnectView] = useState<PlaudConnectView | null>(
         null,
     );
@@ -84,8 +86,8 @@ export function WorkstationEmptyState({
     );
 
     const waitingBody = autoSyncEnabled
-        ? "New recordings in your Plaud account show up here automatically."
-        : "New recordings in your Plaud account show up here after the next sync.";
+        ? t("dashboard.firstRun.waitingAuto")
+        : t("dashboard.firstRun.waitingManual");
 
     return (
         <div className="flex flex-col items-center justify-center gap-10 py-10 lg:min-h-full">
@@ -93,7 +95,7 @@ export function WorkstationEmptyState({
                 <>
                     <div className="flex flex-col items-center gap-6">
                         <Heading
-                            title="Waiting for your first recording"
+                            title={t("dashboard.firstRun.waitingTitle")}
                             body={waitingBody}
                         />
                         <Button
@@ -111,7 +113,9 @@ export function WorkstationEmptyState({
                                 )}
                                 aria-hidden="true"
                             />
-                            {isSyncing ? "Syncing…" : "Sync now"}
+                            {isSyncing
+                                ? t("library.syncing")
+                                : t("library.syncNow")}
                         </Button>
                     </div>
                     <UploadCard
@@ -125,8 +129,8 @@ export function WorkstationEmptyState({
             ) : (
                 <>
                     <Heading
-                        title="Your first recording"
-                        body="Recordings sync from your Plaud account, or you can upload audio you already have."
+                        title={t("dashboard.firstRun.title")}
+                        body={t("dashboard.firstRun.body")}
                     />
                     <div className="flex w-full max-w-184 flex-col gap-4 md:flex-row">
                         <section
@@ -138,12 +142,10 @@ export function WorkstationEmptyState({
                                     id="first-run-plaud"
                                     className="text-base leading-5.5 font-semibold text-strong"
                                 >
-                                    Connect your Plaud account
+                                    {t("dashboard.firstRun.connectTitle")}
                                 </h2>
                                 <p className="text-ui leading-5 text-subtle">
-                                    Recordings from your Note, Note Pro or
-                                    NotePin sync to this server, then get
-                                    transcribed and summarized
+                                    {t("dashboard.firstRun.connectBody")}
                                 </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
@@ -152,7 +154,7 @@ export function WorkstationEmptyState({
                                     size="control"
                                     onClick={() => setConnectView("main")}
                                 >
-                                    Sign in with Plaud
+                                    {t("dashboard.firstRun.signInWithPlaud")}
                                 </Button>
                                 <Button
                                     variant="ghost"
@@ -160,7 +162,7 @@ export function WorkstationEmptyState({
                                     onClick={() => setConnectView("email")}
                                     className="text-foreground"
                                 >
-                                    Other ways to connect
+                                    {t("dashboard.firstRun.otherWays")}
                                 </Button>
                             </div>
                         </section>
@@ -207,6 +209,7 @@ function Heading({ title, body }: { title: string; body: string }) {
  * move when the provider list arrives; the text fades in.
  */
 function TranscriptionNoticeLine({ notice }: { notice: TranscriptionNotice }) {
+    const { t } = useI18n();
     return (
         <p className="flex min-h-5 flex-wrap items-center justify-center gap-x-2 text-center text-sm text-subtle">
             {notice ? (
@@ -218,13 +221,17 @@ function TranscriptionNoticeLine({ notice }: { notice: TranscriptionNotice }) {
                     <span>
                         {notice === "mynah" ? (
                             <>
-                                Transcription uses Mynah, included with your
-                                plan. <NoticeLink>Change</NoticeLink>
+                                {t("dashboard.notice.mynah")}{" "}
+                                <NoticeLink>
+                                    {t("dashboard.notice.change")}
+                                </NoticeLink>
                             </>
                         ) : (
                             <>
-                                Transcribe in your browser for free, or{" "}
-                                <NoticeLink>add a provider</NoticeLink>
+                                {t("dashboard.notice.browser")}{" "}
+                                <NoticeLink>
+                                    {t("dashboard.notice.addProvider")}
+                                </NoticeLink>
                             </>
                         )}
                     </span>
@@ -256,6 +263,7 @@ function UploadCard({
     onDropFile: (file: File) => void;
     className?: string;
 }) {
+    const { t } = useI18n();
     const [isDragOver, setIsDragOver] = useState(false);
 
     const handleDragOver = (event: DragEvent<HTMLElement>) => {
@@ -301,11 +309,10 @@ function UploadCard({
                     id="first-run-upload"
                     className="text-base leading-5 font-semibold text-strong"
                 >
-                    Upload audio
+                    {t("library.uploadAudio")}
                 </h2>
                 <p className="text-ui leading-5 text-subtle">
-                    Drop a file here. MP3, M4A, WAV, Opus and more, up to 500
-                    MB.
+                    {t("dashboard.firstRun.uploadBody")}
                 </p>
             </div>
             <Button
@@ -315,7 +322,9 @@ function UploadCard({
                 disabled={isUploading}
                 className="w-fit"
             >
-                {isUploading ? "Uploading…" : "Choose a file"}
+                {isUploading
+                    ? t("recorder.statusUploading")
+                    : t("dashboard.firstRun.chooseFile")}
             </Button>
         </section>
     );

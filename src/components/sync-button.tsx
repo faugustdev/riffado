@@ -1,8 +1,10 @@
 "use client";
 
 import { formatDistanceToNow } from "date-fns";
+import { es as esDateLocale } from "date-fns/locale";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import {
     Tooltip,
@@ -10,8 +12,10 @@ import {
     TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useSettledSpin } from "@/hooks/use-settled-spin";
-import { formatSyncedAgo } from "@/lib/format-date";
+import type { UiLocale } from "@/lib/i18n/messages";
 import { cn } from "@/lib/utils";
+
+type Translate = ReturnType<typeof useI18n>["t"];
 
 /**
  * Compact relative-time string for the sync button label.
@@ -22,25 +26,45 @@ import { cn } from "@/lib/utils";
  * ago". Loses some precision in exchange for a button that doesn't
  * dominate the toolbar.
  */
-function compactAgo(from: Date): string {
+function compactAgo(from: Date, t: Translate): string {
     // Guard against `new Date(invalid)` reaching us — `getTime()` would
     // return NaN and every downstream branch would render "NaN m ago".
     const ts = from.getTime();
     if (!Number.isFinite(ts)) return "";
     const diffMs = Date.now() - ts;
-    if (diffMs < 0) return "just now";
+    if (diffMs < 0) return t("dashboard.sync.justNow");
     const sec = Math.floor(diffMs / 1000);
     // Everything under a minute reads as "just now" — otherwise the
     // 45–59 s window renders "0m ago" because `min = floor(sec/60)`.
-    if (sec < 60) return "just now";
+    if (sec < 60) return t("dashboard.sync.justNow");
     const min = Math.floor(sec / 60);
-    if (min < 60) return `${min}m ago`;
+    if (min < 60) return t("dashboard.sync.compactMinutes", { count: min });
     const hr = Math.floor(min / 60);
-    if (hr < 24) return `${hr}h ago`;
+    if (hr < 24) return t("dashboard.sync.compactHours", { count: hr });
     const day = Math.floor(hr / 24);
-    if (day < 7) return `${day}d ago`;
+    if (day < 7) return t("dashboard.sync.compactDays", { count: day });
     const wk = Math.floor(day / 7);
-    return `${wk}w ago`;
+    return t("dashboard.sync.compactWeeks", { count: wk });
+}
+
+/** How long ago a sync happened, for sync status copy: "4 min ago", "2 hours ago". */
+function syncedAgo(date: Date, now: number, t: Translate): string {
+    const ts = date.getTime();
+    if (!Number.isFinite(ts)) return "";
+    const minutes = Math.floor((now - ts) / 60_000);
+    if (minutes < 1) return t("dashboard.sync.justNow");
+    if (minutes < 60) return t("dashboard.sync.minutesAgo", { count: minutes });
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) {
+        return t(
+            hours === 1 ? "dashboard.sync.hourAgo" : "dashboard.sync.hoursAgo",
+            { count: hours },
+        );
+    }
+    const days = Math.floor(hours / 24);
+    return t(days === 1 ? "dashboard.sync.dayAgo" : "dashboard.sync.daysAgo", {
+        count: days,
+    });
 }
 
 /**
@@ -83,38 +107,45 @@ export function SyncButton({
     onSync,
     className,
 }: SyncButtonProps) {
+    const { t, locale } = useI18n();
     const failed = !isAutoSyncing && lastSyncResult?.success === false;
     const spin = useSettledSpin(isAutoSyncing);
 
     const label = (() => {
-        if (isAutoSyncing) return "Syncing...";
-        if (failed) return "Retry sync";
+        if (isAutoSyncing) return t("dashboard.sync.buttonSyncing");
+        if (failed) return t("library.retrySync");
         if (lastSyncTime) {
             try {
-                return `Synced ${compactAgo(lastSyncTime)}`;
+                return t("dashboard.sync.synced", {
+                    ago: compactAgo(lastSyncTime, t),
+                });
             } catch {
-                return "Synced recently";
+                return t("dashboard.sync.syncedRecently");
             }
         }
-        return "Sync now";
+        return t("library.syncNow");
     })();
 
     // Tooltip: secondary context for users who hover. We pack what the
     // old stacked layout showed below the primary line (next sync ETA,
     // last-error message) into a single `title=` string so we don't
     // need a tooltip primitive just for this.
-    const title = syncTooltip({
-        isAutoSyncing,
-        failed,
-        error: lastSyncResult?.error,
-        nextSyncTime,
-    });
+    const title = syncTooltip(
+        {
+            isAutoSyncing,
+            failed,
+            error: lastSyncResult?.error,
+            nextSyncTime,
+        },
+        t,
+        locale,
+    );
 
     const ariaLabel = isAutoSyncing
-        ? "Syncing"
+        ? t("dashboard.sync.syncingAria")
         : failed
-          ? "Retry sync"
-          : "Sync now";
+          ? t("library.retrySync")
+          : t("library.syncNow");
 
     return (
         <Tooltip>
@@ -161,17 +192,21 @@ export function SyncButton({
     );
 }
 
-function syncTooltip({
-    isAutoSyncing,
-    failed,
-    error,
-    nextSyncTime,
-}: {
-    isAutoSyncing: boolean;
-    failed: boolean;
-    error: string | undefined;
-    nextSyncTime: Date | null;
-}): string {
+function syncTooltip(
+    {
+        isAutoSyncing,
+        failed,
+        error,
+        nextSyncTime,
+    }: {
+        isAutoSyncing: boolean;
+        failed: boolean;
+        error: string | undefined;
+        nextSyncTime: Date | null;
+    },
+    t: Translate,
+    locale: UiLocale,
+): string {
     const parts: string[] = [];
     if (failed && error) {
         parts.push(error);
@@ -180,19 +215,27 @@ function syncTooltip({
         try {
             const diff = nextSyncTime.getTime() - Date.now();
             if (diff < 60000) {
-                parts.push("Next auto-sync soon");
+                parts.push(t("dashboard.sync.nextSoon"));
             } else {
+                const options = locale === "es" ? { locale: esDateLocale } : {};
                 parts.push(
-                    `Next auto-sync ${formatDistanceToNow(nextSyncTime, {
-                        addSuffix: true,
-                    })}`,
+                    t("dashboard.sync.nextIn", {
+                        when: formatDistanceToNow(nextSyncTime, {
+                            addSuffix: true,
+                            ...options,
+                        }),
+                    }),
                 );
             }
         } catch {
             // Ignore - we just won't include the next-sync line.
         }
     }
-    parts.push(isAutoSyncing ? "Sync in progress" : "Click to sync now");
+    parts.push(
+        isAutoSyncing
+            ? t("dashboard.sync.inProgress")
+            : t("dashboard.sync.clickToSync"),
+    );
     return parts.join(" \u00b7 ");
 }
 
@@ -232,6 +275,7 @@ export function SyncStatus({
     lastSuccessfulSyncTime,
     className,
 }: SyncStatusProps) {
+    const { t, locale } = useI18n();
     const now = useMinuteClock();
     const spin = useSettledSpin(isAutoSyncing);
     const failed = !isAutoSyncing && lastSyncResult?.success === false;
@@ -240,12 +284,14 @@ export function SyncStatus({
         : (lastSyncTime ?? lastSuccessfulSyncTime);
 
     const label = (() => {
-        if (isAutoSyncing) return "Syncing…";
-        if (failed && !needsReconnect) return "Sync failed";
+        if (isAutoSyncing) return t("library.syncing");
+        if (failed && !needsReconnect) return t("library.syncFailed");
         if (!shownSyncTime || now === null) return null;
-        const ago = formatSyncedAgo(shownSyncTime, now);
+        const ago = syncedAgo(shownSyncTime, now, t);
         if (!ago) return null;
-        return needsReconnect ? `Last synced ${ago}` : `Synced ${ago}`;
+        return needsReconnect
+            ? t("dashboard.sync.lastSynced", { ago })
+            : t("dashboard.sync.synced", { ago });
     })();
 
     return (
@@ -267,7 +313,11 @@ export function SyncStatus({
                             size="icon-compact"
                             onClick={onSync}
                             disabled={isAutoSyncing}
-                            aria-label={failed ? "Retry sync" : "Sync now"}
+                            aria-label={
+                                failed
+                                    ? t("library.retrySync")
+                                    : t("library.syncNow")
+                            }
                             className="text-foreground disabled:opacity-100"
                         >
                             <RefreshCw
@@ -282,12 +332,16 @@ export function SyncStatus({
                         </Button>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">
-                        {syncTooltip({
-                            isAutoSyncing,
-                            failed,
-                            error: lastSyncResult?.error,
-                            nextSyncTime,
-                        })}
+                        {syncTooltip(
+                            {
+                                isAutoSyncing,
+                                failed,
+                                error: lastSyncResult?.error,
+                                nextSyncTime,
+                            },
+                            t,
+                            locale,
+                        )}
                     </TooltipContent>
                 </Tooltip>
             )}

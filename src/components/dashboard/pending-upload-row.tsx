@@ -1,6 +1,7 @@
 "use client";
 
 import { RecordingRowLayout } from "@/components/dashboard/recording-row";
+import { useI18n } from "@/components/i18n-provider";
 import { displayTitle } from "@/components/recording/format";
 import { formatBytes } from "@/lib/format-bytes";
 
@@ -24,12 +25,15 @@ export function PendingUploadRow({
     upload: PendingUpload;
     isCompact: boolean;
 }) {
+    const { t } = useI18n();
     return (
         <div aria-busy="true" data-flip-key={upload.id} className="select-none">
             <RecordingRowLayout
                 tone="working"
                 title={displayTitle(upload.filename)}
-                detail={`Uploading… ${formatBytes(upload.filesize)}`}
+                detail={t("dashboard.row.uploading", {
+                    size: formatBytes(upload.filesize),
+                })}
                 isCompact={isCompact}
             />
         </div>

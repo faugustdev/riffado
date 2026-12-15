@@ -1,8 +1,10 @@
 "use client";
 
 import { BookOpen, Bug, Code, ScrollText } from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 import { ReportBugButton } from "@/components/report-bug-dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import type { MessageKey } from "@/lib/i18n/messages";
 import { cn } from "@/lib/utils";
 import {
     AGPL_LICENSE_URL,
@@ -11,10 +13,18 @@ import {
     APP_VERSION,
 } from "@/lib/version";
 
-const LINKS = [
-    { label: "Docs", href: "/docs", icon: BookOpen },
-    { label: "Changelog", href: "/changelog", icon: ScrollText },
-] as const;
+const LINKS: {
+    labelKey: MessageKey;
+    href: string;
+    icon: typeof BookOpen;
+}[] = [
+    { labelKey: "dashboard.links.docs", href: "/docs", icon: BookOpen },
+    {
+        labelKey: "dashboard.links.changelog",
+        href: "/changelog",
+        icon: ScrollText,
+    },
+];
 
 const linkClass =
     "rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50";
@@ -29,19 +39,20 @@ export function AppLinksMenuItems({
 }: {
     onReportBug: () => void;
 }) {
+    const { t } = useI18n();
     return (
         <>
-            {LINKS.map(({ label, href, icon: Icon }) => (
-                <DropdownMenuItem key={label} asChild>
+            {LINKS.map(({ labelKey, href, icon: Icon }) => (
+                <DropdownMenuItem key={href} asChild>
                     <a href={href} target="_blank" rel="noopener noreferrer">
                         <Icon />
-                        {label}
+                        {t(labelKey)}
                     </a>
                 </DropdownMenuItem>
             ))}
             <DropdownMenuItem onSelect={onReportBug}>
                 <Bug />
-                Report a bug
+                {t("dashboard.links.reportBug")}
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
                 <a
@@ -50,7 +61,7 @@ export function AppLinksMenuItems({
                     rel="noopener noreferrer"
                 >
                     <Code />
-                    Source code
+                    {t("dashboard.links.sourceCode")}
                 </a>
             </DropdownMenuItem>
         </>
@@ -59,6 +70,7 @@ export function AppLinksMenuItems({
 
 /** "Riffado 0.7.1 · AGPL-3.0": version linked to its release notes, licence linked. */
 export function AppVersionLine({ className }: { className?: string }) {
+    const { t } = useI18n();
     return (
         <p className={cn("text-xs text-muted-foreground", className)}>
             <a
@@ -66,7 +78,9 @@ export function AppVersionLine({ className }: { className?: string }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 className={linkClass}
-                aria-label={`Release notes for Riffado ${APP_VERSION}`}
+                aria-label={t("dashboard.links.releaseNotesAria", {
+                    version: APP_VERSION,
+                })}
             >
                 Riffado {APP_VERSION}
             </a>
@@ -95,23 +109,24 @@ export function AppLinksLine({
     isHosted: boolean;
     className?: string;
 }) {
+    const { t } = useI18n();
     return (
         <nav
-            aria-label="About Riffado"
+            aria-label={t("dashboard.links.aboutAria")}
             className={cn(
                 "flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground select-none",
                 className,
             )}
         >
-            {LINKS.map(({ label, href }) => (
+            {LINKS.map(({ labelKey, href }) => (
                 <a
-                    key={label}
+                    key={href}
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={linkClass}
                 >
-                    {label}
+                    {t(labelKey)}
                 </a>
             ))}
             <ReportBugButton isHosted={isHosted} className={linkClass} />
@@ -121,7 +136,7 @@ export function AppLinksLine({
                 rel="noopener noreferrer"
                 className={linkClass}
             >
-                Source code
+                {t("dashboard.links.sourceCode")}
             </a>
             <AppVersionLine />
         </nav>

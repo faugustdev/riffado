@@ -1,7 +1,10 @@
 "use client";
 
+import { format, isSameDay } from "date-fns";
+import { es as esDateLocale } from "date-fns/locale";
 import { useEffect, useState } from "react";
-import { formatRecordingDateTimeRange } from "@/lib/format-date";
+import { useI18n } from "@/components/i18n-provider";
+import type { UiLocale } from "@/lib/i18n/messages";
 
 interface Props {
     /** Date object or anything `new Date(...)` accepts (ISO string, ms). */
@@ -27,6 +30,7 @@ interface Props {
  * deliberately and visibly only after we know the client locale.
  */
 export function LocalTime({ value, variant = "datetime", className }: Props) {
+    const { locale } = useI18n();
     const date = value instanceof Date ? value : new Date(value);
     const iso = date.toISOString();
     const [text, setText] = useState<string>(iso);
@@ -34,10 +38,10 @@ export function LocalTime({ value, variant = "datetime", className }: Props) {
     useEffect(() => {
         setText(
             variant === "date"
-                ? date.toLocaleDateString()
-                : date.toLocaleString(),
+                ? date.toLocaleDateString(locale)
+                : date.toLocaleString(locale),
         );
-    }, [date, variant]);
+    }, [date, variant, locale]);
 
     return (
         <time dateTime={iso} className={className}>
@@ -52,12 +56,29 @@ interface LocalTimeRangeProps {
     className?: string;
 }
 
+/** Absolute local date and start–end time, in the UI locale. */
+function formatDateTimeRange(
+    start: Date,
+    durationMs: number,
+    locale: UiLocale,
+): string {
+    const end = new Date(start.getTime() + durationMs);
+    const options = locale === "es" ? { locale: esDateLocale } : {};
+    const dayTime =
+        locale === "es" ? "d MMM yyyy · H:mm" : "MMM d, yyyy · h:mm a";
+    const time = locale === "es" ? "H:mm" : "h:mm a";
+    return isSameDay(start, end)
+        ? `${format(start, dayTime, options)}–${format(end, time, options)}`
+        : `${format(start, dayTime, options)}–${format(end, dayTime, options)}`;
+}
+
 /** Render a recording's absolute local date and start–end time. */
 export function LocalTimeRange({
     start,
     durationMs,
     className,
 }: LocalTimeRangeProps) {
+    const { locale } = useI18n();
     const startMs =
         start instanceof Date ? start.getTime() : new Date(start).getTime();
     const startDate = new Date(startMs);
@@ -67,8 +88,8 @@ export function LocalTimeRange({
     );
 
     useEffect(() => {
-        setText(formatRecordingDateTimeRange(new Date(startMs), durationMs));
-    }, [startMs, durationMs]);
+        setText(formatDateTimeRange(new Date(startMs), durationMs, locale));
+    }, [startMs, durationMs, locale]);
 
     return (
         <time dateTime={startDate.toISOString()} className={className}>

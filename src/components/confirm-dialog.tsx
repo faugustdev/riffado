@@ -8,6 +8,7 @@ import {
     useRef,
     useState,
 } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -98,6 +99,7 @@ interface ActiveConfirm extends ConfirmOptions {
 }
 
 export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
+    const { t } = useI18n();
     const [active, setActive] = useState<ActiveConfirm | null>(null);
     const [isRunning, setIsRunning] = useState(false);
     // Ref guard so the imperative `confirm()` can reject re-entrancy
@@ -145,7 +147,9 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
         } catch (err) {
             toast.error(
                 entry.errorMessage ??
-                    (err instanceof Error ? err.message : "Action failed"),
+                    (err instanceof Error
+                        ? err.message
+                        : t("dashboard.confirm.actionFailed")),
             );
             // Stay open so the user can retry or cancel; just leave
             // the pending state.
@@ -190,7 +194,8 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel disabled={isRunning}>
-                            {active?.cancelLabel ?? "Cancel"}
+                            {active?.cancelLabel ??
+                                t("dashboard.confirm.cancel")}
                         </AlertDialogCancel>
                         <AlertDialogAction
                             disabled={isRunning}
@@ -205,8 +210,9 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
                             {isRunning
                                 ? (active?.pendingLabel ??
                                   active?.confirmLabel ??
-                                  "Confirm")
-                                : (active?.confirmLabel ?? "Confirm")}
+                                  t("dashboard.confirm.confirm"))
+                                : (active?.confirmLabel ??
+                                  t("dashboard.confirm.confirm"))}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

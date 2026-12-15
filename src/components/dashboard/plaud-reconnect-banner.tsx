@@ -1,11 +1,14 @@
 "use client";
 
+import { format } from "date-fns";
+import { es as esDateLocale } from "date-fns/locale";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { PlaudConnectDialog } from "@/components/plaud-connect/connect-dialog";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
-import { formatDateTime } from "@/lib/format-date";
+import type { UiLocale } from "@/lib/i18n/messages";
 import {
     PLAUD_SESSION_WARNING_WINDOW_MS,
     plaudConnectionBannerState,
@@ -26,6 +29,12 @@ function msUntilNextBannerChange(
     );
     if (next === undefined) return null;
     return Math.min(next - now, MAX_CLOCK_TICK_MS);
+}
+
+function formatAbsolute(date: Date, locale: UiLocale): string {
+    return locale === "es"
+        ? format(date, "d MMM yyyy H:mm", { locale: esDateLocale })
+        : format(date, "MMM d, yyyy h:mm a");
 }
 
 interface PlaudReconnectBannerProps {
@@ -65,6 +74,7 @@ export function PlaudReconnectBanner({
     sessionExpiresAt,
     onReconnected,
 }: PlaudReconnectBannerProps) {
+    const { t, locale } = useI18n();
     const [open, setOpen] = useState(false);
     const [reconnectedFrom, setReconnectedFrom] = useState<{
         sessionExpiresAt: string | null;
@@ -120,7 +130,7 @@ export function PlaudReconnectBanner({
     if (state === "ending-soon" && endingSoonDismissed) return null;
 
     const endsOn = sessionExpiresAt
-        ? formatDateTime(sessionExpiresAt, "absolute")
+        ? formatAbsolute(new Date(sessionExpiresAt), locale)
         : null;
 
     return (
@@ -134,21 +144,21 @@ export function PlaudReconnectBanner({
                         {state === "ending-soon" ? (
                             <div className="flex flex-col gap-0.75">
                                 <p className="text-ui font-semibold text-strong">
-                                    Your Plaud connection ends on {endsOn}
+                                    {t("dashboard.reconnect.endsOn", {
+                                        date: endsOn ?? "",
+                                    })}
                                 </p>
                                 <p className="text-small text-subtle">
-                                    Reconnect to keep syncing.
+                                    {t("dashboard.reconnect.keepSyncing")}
                                 </p>
                             </div>
                         ) : (
                             <div className="flex flex-col gap-0.75">
                                 <p className="text-ui font-semibold text-strong">
-                                    Plaud signed you out
+                                    {t("dashboard.reconnect.signedOut")}
                                 </p>
                                 <p className="text-small text-subtle">
-                                    Recordings you already have are safe. New
-                                    ones wait in your Plaud account until you
-                                    reconnect.
+                                    {t("dashboard.reconnect.signedOutBody")}
                                 </p>
                             </div>
                         )}
@@ -158,7 +168,7 @@ export function PlaudReconnectBanner({
                             onClick={() => setOpen(true)}
                             className="w-fit"
                         >
-                            Reconnect
+                            {t("dashboard.reconnect.reconnect")}
                         </Button>
                     </div>
                     {state === "ending-soon" && (
@@ -167,7 +177,7 @@ export function PlaudReconnectBanner({
                             size="icon-compact"
                             onClick={dismissEndingSoon}
                             className="-mt-1 -mr-1 shrink-0 text-muted-foreground hover:text-foreground dark:hover:bg-border"
-                            aria-label="Dismiss Plaud connection ending notice"
+                            aria-label={t("dashboard.reconnect.dismiss")}
                         >
                             <X className="size-4" />
                         </Button>

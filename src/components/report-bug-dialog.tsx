@@ -2,6 +2,7 @@
 
 import { ArrowUpRight, Mail } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import {
     DialogHeading,
     settingsDialogClass,
@@ -46,21 +47,59 @@ export function ReportBugDialog({
     onOpenChange,
     returnFocusTo,
 }: ReportBugDialogProps) {
+    const { t } = useI18n();
     const page =
         typeof window !== "undefined" ? window.location.pathname : undefined;
     const opts = { isHosted, errorId, errorContext, page };
     const githubUrl = buildReportBugUrl(opts);
     const mailtoUrl = buildReportBugMailto(opts);
-    const details: { label: string; value: string; mono?: boolean }[] = [
+    const details: {
+        key: string;
+        label: string;
+        value: string;
+        mono?: boolean;
+    }[] = [
         ...(errorContext
-            ? [{ label: "While trying to", value: errorContext }]
+            ? [
+                  {
+                      key: "context",
+                      label: t("dashboard.report.whileTrying"),
+                      value: errorContext,
+                  },
+              ]
             : []),
-        ...(errorId ? [{ label: "Error id", value: errorId, mono: true }] : []),
-        ...(page ? [{ label: "Page", value: page, mono: true }] : []),
-        { label: "Version", value: APP_VERSION_TAG, mono: true },
+        ...(errorId
+            ? [
+                  {
+                      key: "errorId",
+                      label: t("dashboard.report.errorId"),
+                      value: errorId,
+                      mono: true,
+                  },
+              ]
+            : []),
+        ...(page
+            ? [
+                  {
+                      key: "page",
+                      label: t("dashboard.report.page"),
+                      value: page,
+                      mono: true,
+                  },
+              ]
+            : []),
         {
-            label: "Mode",
-            value: isHosted ? "Hosted (riffado.com)" : "Self-hosted",
+            key: "version",
+            label: t("dashboard.report.version"),
+            value: APP_VERSION_TAG,
+            mono: true,
+        },
+        {
+            key: "mode",
+            label: t("dashboard.report.mode"),
+            value: isHosted
+                ? t("dashboard.report.modeHosted")
+                : t("dashboard.report.modeSelfHosted"),
         },
     ];
 
@@ -76,17 +115,17 @@ export function ReportBugDialog({
                 }}
             >
                 <DialogHeading
-                    title="Report a bug"
-                    description="We fill in these details. Add what you were doing and what went wrong."
+                    title={t("dashboard.links.reportBug")}
+                    description={t("dashboard.report.description")}
                 />
 
                 <div className="flex flex-col gap-1.5">
                     <p className="text-sm leading-5 font-medium text-strong">
-                        Filled in for you
+                        {t("dashboard.report.filledIn")}
                     </p>
                     <dl className="squircle flex flex-col gap-0.5 rounded-[var(--radius-control)] border border-hairline bg-surface px-3.5 py-3 dark:border-night-border dark:bg-night">
                         {details.map((row) => (
-                            <div key={row.label} className="flex gap-2.5">
+                            <div key={row.key} className="flex gap-2.5">
                                 <dt className="w-28 shrink-0 text-small leading-5 text-muted-foreground">
                                     {row.label}
                                 </dt>
@@ -114,7 +153,7 @@ export function ReportBugDialog({
                                 onClick={() => onOpenChange(false)}
                             >
                                 <Mail />
-                                Email us
+                                {t("dashboard.report.emailUs")}
                             </a>
                         </Button>
                     ) : null}
@@ -125,7 +164,7 @@ export function ReportBugDialog({
                             rel="noopener noreferrer"
                             onClick={() => onOpenChange(false)}
                         >
-                            Open a GitHub issue
+                            {t("dashboard.report.openIssue")}
                             <ArrowUpRight />
                         </a>
                     </Button>
@@ -154,6 +193,7 @@ const RESET_BUTTON_CLASSES =
     "appearance-none border-0 bg-transparent p-0 m-0 font-inherit text-inherit cursor-pointer";
 
 export function ReportBugButton({ isHosted, className }: ReportBugButtonProps) {
+    const { t } = useI18n();
     const [open, setOpen] = useState(false);
     const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -165,7 +205,7 @@ export function ReportBugButton({ isHosted, className }: ReportBugButtonProps) {
                 onClick={() => setOpen(true)}
                 className={`${RESET_BUTTON_CLASSES} ${className ?? ""}`}
             >
-                Report a bug
+                {t("dashboard.links.reportBug")}
             </button>
             <ReportBugDialog
                 isHosted={isHosted}
