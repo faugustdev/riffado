@@ -10,11 +10,21 @@ vi.mock("@/db/schema", () => ({
     recordings: "recordings",
     transcriptions: "transcriptions",
     aiEnhancements: "aiEnhancements",
+    recordingAskConversations: "recordingAskConversations",
 }));
 vi.mock("@/lib/encryption/fields", () => ({
     decryptText: (v: string | null) => (v == null ? v : `decrypted:${v}`),
-    decryptJsonField: (v: unknown) =>
-        Array.isArray(v) ? v.map((x) => `decrypted:${x}`) : v,
+    decryptJsonField: (v: unknown) => {
+        if (
+            v &&
+            typeof v === "object" &&
+            !Array.isArray(v) &&
+            typeof (v as { c?: unknown }).c === "string"
+        ) {
+            return JSON.parse((v as { c: string }).c);
+        }
+        return Array.isArray(v) ? v.map((x) => `decrypted:${x}`) : v;
+    },
 }));
 
 type Row = Record<string, unknown>;
@@ -159,8 +169,34 @@ describe("buildAndUploadExportArchive", () => {
         storage = new FakeStorage();
     });
 
-    it("bundles audio, transcript, and summary per recording plus a manifest", async () => {
+    it("bundles audio, transcript, summary and the Ask AI conversation per recording plus a manifest", async () => {
         storage.files.set("audio/rec-1.mp3", Buffer.from("fake-audio-bytes-1"));
+        const askMessages = [
+            {
+                id: "u-1",
+                role: "user",
+                content: "Que se decidio?",
+                createdAt: "2026-12-01T00:03:00.000Z",
+            },
+            {
+                id: "a-1",
+                role: "assistant",
+                content: "Lanzamiento el viernes [02:30].",
+                provider: "openai",
+                model: "gpt-4o",
+                usedRag: true,
+                createdAt: "2026-12-01T00:03:05.000Z",
+                sources: [
+                    {
+                        startSeconds: 150,
+                        timestamp: "02:30",
+                        speaker: "Yasmin",
+                        text: "Lanzamos el viernes.",
+                        score: 0.87,
+                    },
+                ],
+            },
+        ];
 
         mockSelectSequence([
             [
@@ -193,6 +229,18 @@ describe("buildAndUploadExportArchive", () => {
                     createdAt: new Date("2026-01-01T00:02:00Z"),
                 },
             ],
+            // recordingAskConversations: one encrypted envelope per recording.
+            [
+                {
+                    recordingId: "rec-1",
+                    messages: { c: JSON.stringify(askMessages) },
+                },
+                // A conversation that sanitizes to nothing is skipped.
+                {
+                    recordingId: "rec-other",
+                    messages: { c: JSON.stringify([]) },
+                },
+            ],
         ]);
 
         const result = await buildAndUploadExportArchive({
@@ -212,6 +260,7 @@ describe("buildAndUploadExportArchive", () => {
         expect(names.some((n) => n.endsWith("/audio.mp3"))).toBe(true);
         expect(names.some((n) => n.endsWith("/transcript.txt"))).toBe(true);
         expect(names.some((n) => n.endsWith("/summary.json"))).toBe(true);
+        expect(names.some((n) => n.endsWith("/ask-ai.json"))).toBe(true);
 
         const manifest = JSON.parse(
             entries.get("manifest.json")?.buffer.toString("utf-8") ?? "{}",
@@ -220,7 +269,21 @@ describe("buildAndUploadExportArchive", () => {
         expect(manifest.recordings[0].audio.included).toBe(true);
         expect(manifest.recordings[0].transcript.included).toBe(true);
         expect(manifest.recordings[0].summary.included).toBe(true);
+        expect(manifest.recordings[0].askAi).toEqual({
+            included: true,
+            path: "2026-01-01T00-00-00-000Z_rec-1/ask-ai.json",
+        });
         expect(manifest.recordings[0].filename).toBe("decrypted:enc-filename");
+
+        // Export parity: the Ask AI conversation lands decrypted (questions,
+        // answers and cited excerpts), never as the stored ciphertext.
+        const askEntry = [...entries.entries()].find(([n]) =>
+            n.endsWith("/ask-ai.json"),
+        );
+        expect(
+            JSON.parse(askEntry?.[1].buffer.toString("utf-8") ?? "[]"),
+        ).toEqual(askMessages);
+        expect(askEntry?.[1].buffer.toString("utf-8")).not.toContain('"c":');
 
         const transcriptEntry = [...entries.entries()].find(([n]) =>
             n.endsWith("/transcript.txt"),
@@ -271,6 +334,7 @@ describe("buildAndUploadExportArchive", () => {
             ],
             [],
             [],
+            [],
         ]);
 
         const result = await buildAndUploadExportArchive({
@@ -315,6 +379,7 @@ describe("buildAndUploadExportArchive", () => {
                 recording("rec-unreachable", "audio/unreachable.mp3"),
                 recording("rec-interrupted", "audio/interrupted.mp3"),
             ],
+            [],
             [],
             [],
         ]);
@@ -377,7 +442,7 @@ describe("buildAndUploadExportArchive", () => {
     });
 
     it("hands its progress callback to the upload so in-flight upload parts count as progress", async () => {
-        mockSelectSequence([[], [], []]);
+        mockSelectSequence([[], [], [], []]);
         const onProgress = vi.fn();
 
         await buildAndUploadExportArchive({
@@ -391,7 +456,7 @@ describe("buildAndUploadExportArchive", () => {
     });
 
     it("aborts and rejects immediately when the signal is already aborted", async () => {
-        mockSelectSequence([[], [], []]);
+        mockSelectSequence([[], [], [], []]);
         const controller = new AbortController();
         controller.abort();
 
@@ -406,7 +471,7 @@ describe("buildAndUploadExportArchive", () => {
     });
 
     it("produces an empty-but-valid archive (manifest only) for a user with no recordings", async () => {
-        mockSelectSequence([[], [], []]);
+        mockSelectSequence([[], [], [], []]);
 
         const result = await buildAndUploadExportArchive({
             userId: "user-1",
@@ -441,6 +506,7 @@ describe("buildAndUploadExportArchive", () => {
                     storagePath: "audio/stuck.mp3",
                 },
             ],
+            [],
             [],
             [],
         ]);

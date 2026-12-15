@@ -16,10 +16,19 @@ vi.mock("@/lib/auth-server", () => ({
 vi.mock("@/lib/encryption/fields", () => ({
     decryptText: (v: string | null | undefined) =>
         typeof v === "string" ? v.replace(/^enc:/, "") : v,
-    decryptJsonField: (v: unknown) =>
-        Array.isArray(v)
+    decryptJsonField: (v: unknown) => {
+        if (
+            v &&
+            typeof v === "object" &&
+            !Array.isArray(v) &&
+            typeof (v as { c?: unknown }).c === "string"
+        ) {
+            return JSON.parse((v as { c: string }).c);
+        }
+        return Array.isArray(v)
             ? v.map((x) => (typeof x === "string" ? x.replace(/^enc:/, "") : x))
-            : v,
+            : v;
+    },
 }));
 
 import { GET } from "@/app/api/export/route";
@@ -84,6 +93,28 @@ describe("GET /api/export (regression: summary decryption)", () => {
                 keyPoints: ["enc:key point"],
             },
         ]);
+        // 5) recordingAskConversations (encrypted envelope)
+        const askMessages = [
+            {
+                id: "u-1",
+                role: "user",
+                content: "What was decided?",
+                createdAt: "2026-05-06T12:00:00.000Z",
+            },
+            {
+                id: "a-1",
+                role: "assistant",
+                content: "Friday launch [02:30].",
+                usedRag: true,
+                createdAt: "2026-05-06T12:00:05.000Z",
+            },
+        ];
+        queueSelect([
+            {
+                recordingId: "rec-1",
+                messages: { c: JSON.stringify(askMessages) },
+            },
+        ]);
 
         const request = new Request(
             "https://app.example.com/api/export?format=json",
@@ -96,6 +127,8 @@ describe("GET /api/export (regression: summary decryption)", () => {
         expect(body[0].summary.summary).toBe("A concise summary");
         expect(body[0].summary.actionItems).toEqual(["do a thing"]);
         expect(body[0].summary.keyPoints).toEqual(["key point"]);
+        // Ask AI conversations ride along, decrypted, for export parity.
+        expect(body[0].askAi).toEqual(askMessages);
         // Never leak the raw ciphertext prefix into the export.
         expect(JSON.stringify(body)).not.toContain("enc:");
     });

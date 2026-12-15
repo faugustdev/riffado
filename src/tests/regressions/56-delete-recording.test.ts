@@ -279,6 +279,7 @@ describe("Issue #56 — delete recording tombstone", () => {
 import { DELETE as deleteRecording } from "@/app/api/recordings/[id]/route";
 import {
     aiEnhancements,
+    recordingAskConversations,
     recordings as recordingsTable,
     transcriptions as transcriptionsTable,
     webhookDeliveries,
@@ -318,11 +319,13 @@ describe("DELETE /api/recordings/[id]", () => {
                 ? "transcriptions"
                 : t === aiEnhancements
                   ? "ai_enhancements"
-                  : t === recordingsTable
-                    ? "recordings"
-                    : t === webhookDeliveries
-                      ? "webhook_deliveries"
-                      : "unknown";
+                  : t === recordingAskConversations
+                    ? "recording_ask_conversations"
+                    : t === recordingsTable
+                      ? "recordings"
+                      : t === webhookDeliveries
+                        ? "webhook_deliveries"
+                        : "unknown";
 
         (db.transaction as Mock).mockImplementation(
             async (cb: (tx: unknown) => Promise<unknown>) => {
@@ -495,11 +498,13 @@ describe("DELETE /api/recordings/[id]", () => {
             (db.transaction as Mock).mock.invocationCallOrder[0],
         );
         // All writes ran in the same transaction…
-        expect(txCalls).toHaveLength(4);
-        // …in this order: transcriptions → ai_enhancements → webhook redaction → recordings.
+        expect(txCalls).toHaveLength(5);
+        // …in this order: transcriptions → ai_enhancements → Ask AI
+        // conversations → webhook redaction → recordings.
         expect(txCalls.map((c) => `${c.op}:${c.table}`)).toEqual([
             "delete:transcriptions",
             "delete:ai_enhancements",
+            "delete:recording_ask_conversations",
             "update:webhook_deliveries",
             "update:recordings",
         ]);
@@ -561,6 +566,7 @@ describe("DELETE /api/recordings/[id]", () => {
         expect(txCalls.map((c) => `${c.op}:${c.table}`)).toEqual([
             "delete:transcriptions",
             "delete:ai_enhancements",
+            "delete:recording_ask_conversations",
             "update:webhook_deliveries",
             "update:recordings",
         ]);

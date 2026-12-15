@@ -3,10 +3,15 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import {
     aiEnhancements,
+    recordingAskConversations,
     recordings,
     transcriptions,
     userSettings,
 } from "@/db/schema";
+import {
+    type StoredAskMessage,
+    sanitizeStoredAskMessages,
+} from "@/lib/ask/history";
 import { requireApiSession } from "@/lib/auth-server";
 import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
@@ -99,6 +104,26 @@ export const GET = apiHandler(async (request: Request) => {
         );
     }
 
+    const userAskConversations =
+        recordingIds.length > 0
+            ? await db
+                  .select({
+                      recordingId: recordingAskConversations.recordingId,
+                      messages: recordingAskConversations.messages,
+                  })
+                  .from(recordingAskConversations)
+                  .where(eq(recordingAskConversations.userId, session.user.id))
+            : [];
+    const askConversations = new Map<string, StoredAskMessage[]>();
+    for (const row of userAskConversations) {
+        const messages = sanitizeStoredAskMessages(
+            decryptJsonField<StoredAskMessage[]>(row.messages),
+        );
+        if (messages.length > 0) {
+            askConversations.set(row.recordingId, messages);
+        }
+    }
+
     const transcriptionMap = new Map(
         userTranscriptions.map((t) => [
             t.recordingId,
@@ -150,6 +175,7 @@ export const GET = apiHandler(async (request: Request) => {
                             model: note.model,
                             createdAt: note.createdAt,
                         })),
+                        askAi: askConversations.get(recording.id) ?? [],
                     };
                 }),
                 null,

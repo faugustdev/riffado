@@ -284,6 +284,32 @@ const EN_BASE = {
     "ask.placeholder": "Ask a question about this recording…",
     "ask.inputAria": "Ask AI question",
     "ask.sendAria": "Send question",
+    "ask.saveHistory": "Save history",
+    "ask.saveHistoryAria": "Save chat history for this recording",
+    "ask.saveHistoryTitle":
+        "The conversation is saved encrypted with this recording and restored when you come back.",
+    "ask.ephemeral": "Ephemeral",
+    "ask.ephemeralTitle":
+        "Ephemeral mode: nothing about this chat is saved on the server. It disappears when you leave.",
+    "ask.historySaving": "Saving history",
+    "ask.historyNotSaved": "Not saved",
+    "ask.historyLoading": "Loading conversation…",
+    "ask.historyLoadFailed": "Couldn't load the chat history",
+    "ask.historySaveFailed": "Couldn't save the chat history",
+    "ask.historyDeleteFailed": "Couldn't delete the saved chat history",
+    "ask.emptySaveNote":
+        "This conversation is saved with the recording. Turn off “Save history” for a chat that leaves no trace.",
+    "ask.emptyEphemeralNote":
+        "Ephemeral mode: this chat is not saved and disappears when you leave.",
+    "ask.ephemeralConfirm.title": "Turn on ephemeral mode?",
+    "ask.ephemeralConfirm.body":
+        "The chat history saved with this recording will be deleted from the server. New messages won't be saved. This can't be undone.",
+    "ask.ephemeralConfirm.confirm": "Delete and turn on",
+    "ask.ephemeralConfirm.pending": "Deleting…",
+    "ask.clearConfirm.title": "Clear this conversation?",
+    "ask.clearConfirm.body":
+        "The messages on screen and the chat history saved with this recording will be deleted. This can't be undone.",
+    "ask.clearConfirm.pending": "Clearing…",
 
     // Live highlights & OCR
     "liveNotes.title": "Highlights & slides (OCR)",
@@ -646,6 +672,33 @@ const ES_BASE: Record<keyof typeof EN_BASE, string> = {
     "ask.placeholder": "Haz una pregunta sobre esta grabación…",
     "ask.inputAria": "Pregunta para la IA",
     "ask.sendAria": "Enviar pregunta",
+    "ask.saveHistory": "Guardar historial",
+    "ask.saveHistoryAria": "Guardar el historial del chat de esta grabación",
+    "ask.saveHistoryTitle":
+        "La conversación se guarda cifrada con esta grabación y se restaura al volver.",
+    "ask.ephemeral": "Efímero",
+    "ask.ephemeralTitle":
+        "Modo efímero: no se guarda nada de este chat en el servidor. Desaparece al salir.",
+    "ask.historySaving": "Guardando historial",
+    "ask.historyNotSaved": "Sin guardar",
+    "ask.historyLoading": "Cargando conversación…",
+    "ask.historyLoadFailed": "No se pudo cargar el historial del chat",
+    "ask.historySaveFailed": "No se pudo guardar el historial del chat",
+    "ask.historyDeleteFailed":
+        "No se pudo eliminar el historial guardado del chat",
+    "ask.emptySaveNote":
+        "Esta conversación se guarda con la grabación. Desactiva «Guardar historial» para un chat que no deja rastro.",
+    "ask.emptyEphemeralNote":
+        "Modo efímero: este chat no se guarda y desaparece al salir.",
+    "ask.ephemeralConfirm.title": "¿Activar el modo efímero?",
+    "ask.ephemeralConfirm.body":
+        "El historial guardado con esta grabación se eliminará del servidor. Los nuevos mensajes no se guardarán. Esto no se puede deshacer.",
+    "ask.ephemeralConfirm.confirm": "Eliminar y activar",
+    "ask.ephemeralConfirm.pending": "Eliminando…",
+    "ask.clearConfirm.title": "¿Limpiar esta conversación?",
+    "ask.clearConfirm.body":
+        "Los mensajes en pantalla y el historial guardado con esta grabación se eliminarán. Esto no se puede deshacer.",
+    "ask.clearConfirm.pending": "Limpiando…",
 
     // Live highlights & OCR
     "liveNotes.title": "Notas y diapositivas (OCR)",

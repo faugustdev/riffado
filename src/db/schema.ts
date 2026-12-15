@@ -421,6 +421,38 @@ export const aiEnhancements = pgTable(
     }),
 );
 
+// Ask AI conversations (one saved chat per recording and user). The whole
+// message list is stored as a single AES-256-GCM envelope via
+// `encryptJsonField`, so questions, answers and cited excerpts are never
+// plaintext at rest. The client owns the conversation and replaces it after
+// every turn; an ephemeral toggle in the Ask AI tab deletes the row and
+// stops writes. Cleared with the recording in DELETE /api/recordings/[id].
+export const recordingAskConversations = pgTable(
+    "recording_ask_conversations",
+    {
+        id: text("id")
+            .primaryKey()
+            .$defaultFn(() => nanoid()),
+        recordingId: text("recording_id")
+            .notNull()
+            .references(() => recordings.id, { onDelete: "cascade" }),
+        userId: text("user_id")
+            .notNull()
+            .references(() => users.id, { onDelete: "cascade" }),
+        messages: jsonb("messages").notNull(),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+        updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    },
+    (table) => ({
+        userIdIdx: index("recording_ask_conversations_user_id_idx").on(
+            table.userId,
+        ),
+        recordingUserUnique: unique(
+            "recording_ask_conversations_recording_user_unique",
+        ).on(table.recordingId, table.userId),
+    }),
+);
+
 // API Credentials (encrypted)
 export const apiCredentials = pgTable("api_credentials", {
     id: text("id")
