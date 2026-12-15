@@ -307,6 +307,9 @@ export const recordings = pgTable(
         // so payload is ~3–6 KB. Used purely for visualization — no
         // audio reconstruction is possible from these values.
         waveformPeaks: jsonb("waveform_peaks"),
+        // Encrypted live highlights and OCR slide captures attached during web
+        // recording or added afterwards; merged into AI summaries and Ask AI.
+        liveContext: jsonb("live_context"),
         // Soft-delete tombstone. Set when the user deletes a recording from
         // Riffado's UI. Sync skips tombstoned rows so re-syncing from Plaud
         // does not resurrect deleted recordings. The audio file is hard-deleted

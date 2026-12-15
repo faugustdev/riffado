@@ -316,6 +316,13 @@
       "when": 1797265952643,
       "tag": "0044_sticky_giant_man",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797290398381,
+      "tag": "0045_small_tarot",
+      "breakpoints": true
     }
   ]
 }

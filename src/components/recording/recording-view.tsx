@@ -20,6 +20,7 @@ import {
 } from "@/components/recording/format";
 import { confirmDeleteRecording } from "@/components/recording/recording-actions";
 import { RecordingAskAiTab } from "@/components/recording/recording-ask-ai";
+import { RecordingLiveNotes } from "@/components/recording/recording-live-notes";
 import { RecordingMindMapTab } from "@/components/recording/recording-mindmap";
 import { RecordingOverviewTab } from "@/components/recording/recording-overview";
 import { RecordingTopBar } from "@/components/recording/recording-top-bar";
@@ -386,34 +387,45 @@ export function RecordingView({
                                 value="overview"
                                 className={TAB_PANEL_CLASS}
                             >
-                                <RecordingOverviewTab
-                                    hasTranscript={hasTranscript}
-                                    summary={summaryData}
-                                    notes={notes}
-                                    activeNotePromptId={
-                                        activeNote?.promptId ?? null
-                                    }
-                                    onSelectNote={selectNote}
-                                    onDeleteNote={(target) =>
-                                        void handleDeleteNote(target)
-                                    }
-                                    promptOptions={summaryPromptOptions}
-                                    onSummarizeWithPreset={(preset) =>
-                                        void handleSummarize(preset)
-                                    }
-                                    onPlayFrom={playFrom}
-                                    detectedLanguage={active?.language ?? null}
-                                    loadStatus={summaryLoadStatus}
-                                    expectSummary={
-                                        recording.hasSummary === true
-                                    }
-                                    onRetryLoad={retrySummaryLoad}
-                                    isSummarizing={isSummarizing}
-                                    error={summaryError}
-                                    providerState={summaryProviderState}
-                                    onSummarize={() => void handleSummarize()}
-                                    transcribe={transcribe}
-                                />
+                                <div className="flex flex-col gap-5">
+                                    <RecordingOverviewTab
+                                        hasTranscript={hasTranscript}
+                                        summary={summaryData}
+                                        notes={notes}
+                                        activeNotePromptId={
+                                            activeNote?.promptId ?? null
+                                        }
+                                        onSelectNote={selectNote}
+                                        onDeleteNote={(target) =>
+                                            void handleDeleteNote(target)
+                                        }
+                                        promptOptions={summaryPromptOptions}
+                                        onSummarizeWithPreset={(preset) =>
+                                            void handleSummarize(preset)
+                                        }
+                                        onPlayFrom={playFrom}
+                                        detectedLanguage={
+                                            active?.language ?? null
+                                        }
+                                        loadStatus={summaryLoadStatus}
+                                        expectSummary={
+                                            recording.hasSummary === true
+                                        }
+                                        onRetryLoad={retrySummaryLoad}
+                                        isSummarizing={isSummarizing}
+                                        error={summaryError}
+                                        providerState={summaryProviderState}
+                                        onSummarize={() =>
+                                            void handleSummarize()
+                                        }
+                                        transcribe={transcribe}
+                                    />
+                                    <RecordingLiveNotes
+                                        recordingId={recording.id}
+                                        currentTime={playbackTime}
+                                        onPlayFrom={playFrom}
+                                    />
+                                </div>
                             </TabsPrimitive.Content>
                             <TabsPrimitive.Content
                                 value="mindmap"

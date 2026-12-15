@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu, RefreshCw, Upload } from "lucide-react";
+import { Menu, Mic, RefreshCw, Upload } from "lucide-react";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { PhoneDrawer } from "@/components/dashboard/phone-drawer";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ interface Props {
     isUploading: boolean;
     isProcessing: boolean;
     onTriggerUpload: () => void;
+    onTriggerRecord?: () => void;
     /** What the menu drawer shows and does. */
     drawer: DrawerProps;
     /** True while something covers the header (the phone reader), so it leaves the tab order and the accessibility tree. */
@@ -85,6 +86,7 @@ export function WorkstationHeader({
     isUploading,
     isProcessing,
     onTriggerUpload,
+    onTriggerRecord,
     drawer,
     inert = false,
     className,
@@ -163,6 +165,18 @@ export function WorkstationHeader({
                             )}
                             aria-hidden="true"
                         />
+                    </Button>
+                ) : null}
+                {onTriggerRecord ? (
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className={iconButtonClass}
+                        onClick={onTriggerRecord}
+                        disabled={isProcessing}
+                        aria-label="Record audio"
+                    >
+                        <Mic className="size-5" aria-hidden="true" />
                     </Button>
                 ) : null}
                 <Button

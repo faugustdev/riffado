@@ -4,6 +4,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { aiEnhancements, recordings, transcriptions } from "@/db/schema";
 import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
+import type { RecordingLiveContext } from "@/lib/ocr/live-context";
 import type { StorageProvider } from "@/lib/storage/types";
 import type {
     SpeakerNameMap,
@@ -416,6 +417,19 @@ export async function buildAndUploadExportArchive(input: {
                 );
             }
             entry.summary = { included: true, path: summaryPath };
+        }
+
+        const liveContext = recording.liveContext
+            ? decryptJsonField<RecordingLiveContext>(recording.liveContext)
+            : null;
+        if (
+            liveContext &&
+            (liveContext.highlights.length > 0 || liveContext.slides.length > 0)
+        ) {
+            archive.append(
+                Buffer.from(JSON.stringify(liveContext, null, 2), "utf-8"),
+                { name: `${folder}/live-context.json` },
+            );
         }
 
         manifest.recordings.push(entry);

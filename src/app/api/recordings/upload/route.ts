@@ -6,11 +6,12 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { recordings } from "@/db/schema";
 import { requireApiSession } from "@/lib/auth-server";
-import { encryptText } from "@/lib/encryption/fields";
+import { encryptJsonField, encryptText } from "@/lib/encryption/fields";
 import { isHostedLockedOut } from "@/lib/entitlements";
 import { env } from "@/lib/env";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
 import { enforceStorageCap } from "@/lib/hosted/billing/storage-cap";
+import { sanitizeLiveContext } from "@/lib/ocr/live-context";
 import { captureServerEvent } from "@/lib/posthog-server";
 import { AUDIO_FILE_EXTENSIONS } from "@/lib/recordings/filename";
 import { deleteStorageObjectOrQueue } from "@/lib/storage/delete-object";
@@ -120,7 +121,26 @@ export const POST = apiHandler(async (request: Request) => {
 
     // Compute MD5 synchronously (no need to parallelize a sync operation)
     const md5 = createHash("md5").update(buffer).digest("hex");
-    const durationMs = await getAudioDurationMs(buffer, contentType);
+    let durationMs = await getAudioDurationMs(buffer, contentType);
+
+    // Chrome MediaRecorder WebM/Opus streams often omit the Matroska Duration
+    // element, causing pure-JS metadata parsing to return 0. Allow a bounded
+    // client-supplied durationMs fallback for recorded WebM/Ogg blobs.
+    if (durationMs === 0 && (ext === ".webm" || ext === ".ogg")) {
+        const rawDurationHint = formData.get("durationMs");
+        const parsedHint =
+            typeof rawDurationHint === "string"
+                ? Number.parseInt(rawDurationHint, 10)
+                : Number.NaN;
+        if (
+            Number.isFinite(parsedHint) &&
+            parsedHint >= 500 &&
+            parsedHint <= 24 * 60 * 60 * 1000 &&
+            buffer.length > 0
+        ) {
+            durationMs = parsedHint;
+        }
+    }
 
     // Reject files where the audio metadata parser could not detect a
     // valid stream. Duration 0 means no readable audio data — the
@@ -133,15 +153,27 @@ export const POST = apiHandler(async (request: Request) => {
         );
     }
 
+    const rawLiveContext = formData.get("liveContext");
+    let liveContext = null;
+    if (typeof rawLiveContext === "string" && rawLiveContext.trim()) {
+        try {
+            liveContext = sanitizeLiveContext(JSON.parse(rawLiveContext));
+        } catch {
+            liveContext = null;
+        }
+    }
+
     const storage = await createUserStorageProvider(session.user.id);
     await storage.uploadFile(storageKey, buffer, contentType);
 
     const basename = path.basename(file.name, ext);
     const now = new Date();
     const endTime = new Date(now.getTime() + durationMs);
+    const recordingId = nanoid();
 
     try {
         await db.insert(recordings).values({
+            id: recordingId,
             userId: session.user.id,
             deviceSn: "local",
             plaudFileId: fileId,
@@ -158,6 +190,9 @@ export const POST = apiHandler(async (request: Request) => {
             downloadedAt: now,
             plaudVersion: "1",
             isTrash: false,
+            ...(liveContext
+                ? { liveContext: encryptJsonField(liveContext) }
+                : {}),
         });
     } catch (dbError) {
         await deleteStorageObjectOrQueue(
@@ -178,5 +213,9 @@ export const POST = apiHandler(async (request: Request) => {
         },
     });
 
-    return NextResponse.json({ success: true, filename: basename });
+    return NextResponse.json({
+        success: true,
+        id: recordingId,
+        filename: basename,
+    });
 });

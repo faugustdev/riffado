@@ -46,6 +46,7 @@ interface CommandPaletteProps {
     onSelectRecording: (r: Recording) => void;
     /** Omitted when there is no Plaud connection; hides the Sync action. */
     onSync?: () => void;
+    onRecord?: () => void;
     onUpload: () => void;
     onOpenSettings: () => void;
     onOpenShortcuts: () => void;
@@ -65,6 +66,7 @@ export function CommandPalette({
     dateTimeFormat,
     onSelectRecording,
     onSync,
+    onRecord,
     onUpload,
     onOpenSettings,
     onOpenShortcuts,
@@ -353,6 +355,7 @@ export function CommandPalette({
 
                         <ActionsGroup
                             onSync={onSync}
+                            onRecord={onRecord}
                             onUpload={onUpload}
                             onOpenSettings={onOpenSettings}
                             onOpenShortcuts={onOpenShortcuts}

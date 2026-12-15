@@ -7,6 +7,7 @@ import {
     Check,
     CornerDownLeft,
     Keyboard,
+    Mic,
     Monitor,
     Moon,
     RefreshCw,
@@ -278,6 +279,7 @@ function ActionItems({
 
 export function ActionsGroup({
     onSync,
+    onRecord,
     onUpload,
     onOpenSettings,
     onOpenShortcuts,
@@ -285,6 +287,7 @@ export function ActionsGroup({
     runAction,
 }: {
     onSync?: () => void;
+    onRecord?: () => void;
     onUpload: () => void;
     onOpenSettings: () => void;
     onOpenShortcuts: () => void;
@@ -295,6 +298,9 @@ export function ActionsGroup({
     const actions: PaletteAction[] = [
         ...(onSync
             ? [{ title: "Sync now", icon: <RefreshCw />, run: onSync }]
+            : []),
+        ...(onRecord
+            ? [{ title: "Record audio", icon: <Mic />, run: onRecord }]
             : []),
         { title: "Upload audio", icon: <Upload />, run: onUpload },
         {

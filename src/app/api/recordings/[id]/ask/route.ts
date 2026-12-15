@@ -20,6 +20,10 @@ import { decrypt } from "@/lib/encryption";
 import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
 import {
+    formatLiveContextForPrompt,
+    type RecordingLiveContext,
+} from "@/lib/ocr/live-context";
+import {
     formatSegmentsAsText,
     type SpeakerNameMap,
     type TranscriptSegment,
@@ -145,6 +149,7 @@ export const POST = apiHandler<IdContext>(async (request, context) => {
         .select({
             id: recordings.id,
             filename: recordings.filename,
+            liveContext: recordings.liveContext,
         })
         .from(recordings)
         .where(
@@ -203,6 +208,14 @@ export const POST = apiHandler<IdContext>(async (request, context) => {
             segments && segments.length > 0
                 ? formatSegmentsAsText(segments, speakerNames)
                 : decryptText(transcription.text);
+    }
+
+    const liveContext = recording.liveContext
+        ? decryptJsonField<RecordingLiveContext>(recording.liveContext)
+        : null;
+    const liveContextText = formatLiveContextForPrompt(liveContext);
+    if (liveContextText) {
+        contextBlock = `${contextBlock}\n\n---\n${liveContextText}`;
     }
 
     const userCredentials = await db

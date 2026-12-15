@@ -1,6 +1,6 @@
 "use client";
 
-import { Upload } from "lucide-react";
+import { Mic, Upload } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import posthog from "posthog-js";
 import {
@@ -24,6 +24,7 @@ import type { RecordingRowActions } from "@/components/dashboard/recording-row";
 import { ShortcutsDialog } from "@/components/dashboard/shortcuts-dialog";
 import { useBrowserTranscription } from "@/components/dashboard/transcribe-in-browser-button";
 import { TrialBanner } from "@/components/dashboard/trial-banner";
+import { WebRecorderDialog } from "@/components/dashboard/web-recorder-dialog";
 import {
     type TranscriptionData,
     WorkstationDetailPane,
@@ -225,6 +226,7 @@ export function Workstation({
     );
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [shortcutsOpen, setShortcutsOpen] = useState(false);
+    const [recorderOpen, setRecorderOpen] = useState(false);
     const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
     const [filenameOverrides, setFilenameOverrides] = useState<
         Map<string, string>
@@ -654,7 +656,7 @@ export function Workstation({
         onOpenPalette: () => setPaletteOpen(true),
         onOpenShortcuts: () => setShortcutsOpen(true),
         onOpenSettings: openSettings,
-        enabled: !paletteOpen && !shortcutsOpen,
+        enabled: !paletteOpen && !shortcutsOpen && !recorderOpen,
     });
 
     const isEmpty =
@@ -713,6 +715,7 @@ export function Workstation({
                         isUploading={isUploading}
                         isProcessing={isProcessing}
                         onTriggerUpload={triggerUpload}
+                        onTriggerRecord={() => setRecorderOpen(true)}
                         drawer={{
                             recordingCount: visibleRecordings.length,
                             devices,
@@ -817,6 +820,28 @@ export function Workstation({
                                                     <Button
                                                         variant="ghost"
                                                         size="icon-compact"
+                                                        onClick={() =>
+                                                            setRecorderOpen(
+                                                                true,
+                                                            )
+                                                        }
+                                                        disabled={isProcessing}
+                                                        aria-label="Record audio"
+                                                        className="text-foreground"
+                                                    >
+                                                        <Mic className="size-4" />
+                                                    </Button>
+                                                </TooltipTrigger>
+                                                <TooltipContent side="bottom">
+                                                    Record audio from microphone
+                                                    or meeting tab
+                                                </TooltipContent>
+                                            </Tooltip>
+                                            <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon-compact"
                                                         onClick={triggerUpload}
                                                         disabled={isProcessing}
                                                         aria-label={
@@ -903,6 +928,7 @@ export function Workstation({
                 dateTimeFormat={initialSettings.dateTimeFormat}
                 onSelectRecording={selectRecording}
                 onSync={hasPlaudConnection ? handleSync : undefined}
+                onRecord={() => setRecorderOpen(true)}
                 onUpload={triggerUpload}
                 onOpenSettings={openSettings}
                 onOpenShortcuts={() => setShortcutsOpen(true)}
@@ -915,6 +941,12 @@ export function Workstation({
             <ShortcutsDialog
                 open={shortcutsOpen}
                 onOpenChange={setShortcutsOpen}
+            />
+
+            <WebRecorderDialog
+                open={recorderOpen}
+                onOpenChange={setRecorderOpen}
+                onUploaded={() => refresh()}
             />
         </>
     );

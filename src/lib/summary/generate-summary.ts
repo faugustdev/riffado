@@ -25,6 +25,10 @@ import {
 import { decrypt } from "@/lib/encryption";
 import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import { AppError, ErrorCode } from "@/lib/errors";
+import {
+    formatLiveContextForPrompt,
+    type RecordingLiveContext,
+} from "@/lib/ocr/live-context";
 import { captureServerEvent } from "@/lib/posthog-server";
 import { upsertEnhancement } from "@/lib/transcription/persist";
 import {
@@ -241,10 +245,17 @@ export async function generateSummaryForRecording(
     const decryptedSpeakerNames = transcription.speakerNames
         ? decryptJsonField<SpeakerNameMap>(transcription.speakerNames)
         : null;
-    const transcriptText =
+    const baseTranscriptText =
         decryptedSegments && decryptedSegments.length > 0
             ? formatSegmentsAsText(decryptedSegments, decryptedSpeakerNames)
             : plainTranscriptText;
+    const liveContext = recording.liveContext
+        ? decryptJsonField<RecordingLiveContext>(recording.liveContext)
+        : null;
+    const liveContextText = formatLiveContextForPrompt(liveContext);
+    const transcriptText = liveContextText
+        ? `${baseTranscriptText}\n\n---\n${liveContextText}`
+        : baseTranscriptText;
 
     const languageDirective = getAiOutputLanguageDirective(
         userSettingsRow?.aiOutputLanguage ?? null,
