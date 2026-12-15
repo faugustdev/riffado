@@ -13,6 +13,7 @@ import {
 import type * as React from "react";
 import { useRef } from "react";
 import type { useConfirm } from "@/components/confirm-dialog";
+import { useI18n } from "@/components/i18n-provider";
 import { displayTitle } from "@/components/recording/format";
 import {
     ContextMenuContent,
@@ -31,6 +32,7 @@ import {
     DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { SummaryPromptOption } from "@/hooks/use-summary-prompts";
+import { translateMessage, type UiLocale } from "@/lib/i18n/messages";
 import { recordingAudioDownloadPath } from "@/lib/recordings/filename";
 import type { Recording } from "@/types/recording";
 
@@ -189,6 +191,7 @@ function RecordingActionItems({
     onDelete,
 }: RecordingActionsState &
     RecordingActionHandlers & { flavour: RecordingMenuFlavour }) {
+    const { t } = useI18n();
     const { Item, Separator, Sub, SubTrigger, SubContent } = PARTS[flavour];
     const presets = summaryPrompts.filter((p) => p.isPreset);
     const ownPrompts = summaryPrompts.filter((p) => !p.isPreset);
@@ -202,7 +205,9 @@ function RecordingActionItems({
             {prompt.id === currentPromptId ? (
                 <>
                     <Check className="text-strong" />
-                    <span className="sr-only">(current style)</span>
+                    <span className="sr-only">
+                        {t("recording.action.currentStyle")}
+                    </span>
                 </>
             ) : null}
         </Item>
@@ -212,7 +217,7 @@ function RecordingActionItems({
         <>
             <Item onSelect={onRename}>
                 <Pencil />
-                Rename
+                {t("recording.action.rename")}
             </Item>
             <Item asChild>
                 <a
@@ -221,7 +226,7 @@ function RecordingActionItems({
                     rel="nofollow noreferrer"
                 >
                     <Download />
-                    Download audio
+                    {t("recording.action.downloadAudio")}
                 </a>
             </Item>
 
@@ -229,25 +234,27 @@ function RecordingActionItems({
             {transcribing === "server" ? (
                 <Item disabled>
                     <AudioLines />
-                    Transcribing…
+                    {t("transcript.transcribing")}
                 </Item>
             ) : transcribing === "browser" ? (
                 <Item disabled>
                     <Monitor />
-                    Transcribing in browser…
+                    {t("recording.action.transcribingBrowser")}
                 </Item>
             ) : (
                 <>
                     {serverTranscription ? (
                         <Item onSelect={onTranscribe}>
                             <AudioLines />
-                            {hasTranscript ? "Re-transcribe" : "Transcribe"}
+                            {hasTranscript
+                                ? t("recording.action.retranscribe")
+                                : t("transcript.transcribe")}
                         </Item>
                     ) : null}
                     {browserAvailable ? (
                         <Item onSelect={onTranscribeInBrowser}>
                             <Monitor />
-                            Transcribe in browser
+                            {t("browserTranscribe.button")}
                         </Item>
                     ) : null}
                 </>
@@ -257,13 +264,15 @@ function RecordingActionItems({
             {hasTranscript && isSummarizing ? (
                 <Item disabled>
                     <FileText />
-                    Summarizing…
+                    {t("overview.summarizing")}
                 </Item>
             ) : hasTranscript ? (
                 <Sub>
                     <SubTrigger>
                         <FileText />
-                        {hasSummary ? "Regenerate summary" : "Summarize"}
+                        {hasSummary
+                            ? t("recording.action.regenerateSummary")
+                            : t("overview.summarize")}
                     </SubTrigger>
                     <SubContent className="min-w-47">
                         {presets.map(promptItem)}
@@ -275,14 +284,14 @@ function RecordingActionItems({
             {hasSummary ? (
                 <Item onSelect={onDeleteSummary}>
                     <FileX />
-                    Delete summary
+                    {t("recording.action.deleteSummary")}
                 </Item>
             ) : null}
 
             <Separator />
             <Item onSelect={onDelete}>
                 <Trash2 />
-                Delete recording
+                {t("recording.action.deleteRecording")}
             </Item>
         </>
     );
@@ -301,29 +310,35 @@ export function confirmDeleteRecording(
         "filename" | "deviceSn" | "hasTranscript" | "hasSummary"
     >,
     onDelete: () => Promise<void>,
+    locale: UiLocale = "en",
 ) {
-    const extras =
+    const body = translateMessage(
+        locale,
         recording.hasTranscript && recording.hasSummary
-            ? " and its transcript and summary are"
+            ? "recording.delete.bodyBoth"
             : recording.hasTranscript
-              ? " and its transcript are"
-              : " is";
+              ? "recording.delete.bodyTranscript"
+              : "recording.delete.bodyNone",
+    );
     const fromPlaud = recording.deviceSn !== "local";
     return confirm({
-        title: "Delete this recording?",
+        title: translateMessage(locale, "recording.delete.title"),
         description: (
             <>
                 <span className="font-medium text-strong">
                     {displayTitle(recording.filename)}
                 </span>
-                {extras} removed from Riffado.
+                {body}
                 {fromPlaud
-                    ? " A copy in your Plaud account stays there and won't sync back."
-                    : " This can't be undone."}
+                    ? translateMessage(locale, "recording.delete.fromPlaud")
+                    : translateMessage(locale, "recording.delete.cantUndo")}
             </>
         ),
-        confirmLabel: "Delete recording",
-        pendingLabel: "Deleting…",
+        confirmLabel: translateMessage(
+            locale,
+            "recording.action.deleteRecording",
+        ),
+        pendingLabel: translateMessage(locale, "recording.delete.deleting"),
         destructive: true,
         onConfirm: onDelete,
     });

@@ -90,6 +90,34 @@ const EN_MESSAGES = {
     "recording.tabAskAi": "Ask AI",
     "recording.tabTranscript": "Transcript",
 
+    // Recording actions, title & meta
+    "recording.moreActions": "More actions",
+    "recording.action.rename": "Rename",
+    "recording.action.downloadAudio": "Download audio",
+    "recording.action.transcribingBrowser": "Transcribing in browser…",
+    "recording.action.retranscribe": "Re-transcribe",
+    "recording.action.regenerateSummary": "Regenerate summary",
+    "recording.action.deleteSummary": "Delete summary",
+    "recording.action.deleteRecording": "Delete recording",
+    "recording.action.currentStyle": "(current style)",
+    "recording.delete.title": "Delete this recording?",
+    "recording.delete.bodyBoth":
+        " and its transcript and summary are removed from Riffado.",
+    "recording.delete.bodyTranscript":
+        " and its transcript are removed from Riffado.",
+    "recording.delete.bodyNone": " is removed from Riffado.",
+    "recording.delete.fromPlaud":
+        " A copy in your Plaud account stays there and won't sync back.",
+    "recording.delete.cantUndo": " This can't be undone.",
+    "recording.delete.deleting": "Deleting…",
+    "recording.title.inputAria": "Recording name",
+    "recording.title.renameAria": "Rename {name}",
+    "recording.title.nameEmpty": "Name cannot be empty",
+    "recording.title.tooLong": "Name must be {max} characters or fewer",
+    "recording.title.renameFailed": "Failed to rename",
+    "recording.meta.today": "Today, {time}",
+    "recording.meta.yesterday": "Yesterday, {time}",
+
     // Transcript tab, browser transcription & local translation
     "transcript.notTranscribed": "Not transcribed yet",
     "transcript.transcribing": "Transcribing…",
@@ -422,6 +450,34 @@ const ES_MESSAGES: Record<MessageKey, string> = {
     "recording.tabMindMap": "Mapa mental",
     "recording.tabAskAi": "Preguntar IA",
     "recording.tabTranscript": "Transcripción",
+
+    // Recording actions, title & meta
+    "recording.moreActions": "Más acciones",
+    "recording.action.rename": "Renombrar",
+    "recording.action.downloadAudio": "Descargar audio",
+    "recording.action.transcribingBrowser": "Transcribiendo en el navegador…",
+    "recording.action.retranscribe": "Transcribir de nuevo",
+    "recording.action.regenerateSummary": "Regenerar resumen",
+    "recording.action.deleteSummary": "Eliminar resumen",
+    "recording.action.deleteRecording": "Eliminar grabación",
+    "recording.action.currentStyle": "(estilo actual)",
+    "recording.delete.title": "¿Eliminar esta grabación?",
+    "recording.delete.bodyBoth":
+        " y su transcripción y resumen se eliminarán de Riffado.",
+    "recording.delete.bodyTranscript":
+        " y su transcripción se eliminarán de Riffado.",
+    "recording.delete.bodyNone": " se eliminará de Riffado.",
+    "recording.delete.fromPlaud":
+        " Una copia en tu cuenta de Plaud permanece allí y no se volverá a sincronizar.",
+    "recording.delete.cantUndo": " Esto no se puede deshacer.",
+    "recording.delete.deleting": "Eliminando…",
+    "recording.title.inputAria": "Nombre de la grabación",
+    "recording.title.renameAria": "Renombrar {name}",
+    "recording.title.nameEmpty": "El nombre no puede estar vacío",
+    "recording.title.tooLong": "El nombre debe tener {max} caracteres o menos",
+    "recording.title.renameFailed": "No se pudo renombrar",
+    "recording.meta.today": "Hoy, {time}",
+    "recording.meta.yesterday": "Ayer, {time}",
 
     // Transcript tab, browser transcription & local translation
     "transcript.notTranscribed": "Aún sin transcribir",

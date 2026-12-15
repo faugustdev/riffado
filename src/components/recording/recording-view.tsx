@@ -213,7 +213,7 @@ export function RecordingView({
     }
 
     const requestDelete = () => {
-        void confirmDeleteRecording(confirm, recording, onDelete);
+        void confirmDeleteRecording(confirm, recording, onDelete, locale);
     };
 
     const handledRequest = useRef<number | null>(null);
@@ -575,12 +575,13 @@ function RecordingMeta({
     durationMs: number;
     deviceName: string | null;
 }) {
+    const { locale } = useI18n();
     // Local time only renders on the client so server and browser time
     // zones can't disagree during hydration.
     const [recordedAt, setRecordedAt] = useState<string | null>(null);
     useEffect(() => {
-        setRecordedAt(formatRecordedAt(startTime, new Date()));
-    }, [startTime]);
+        setRecordedAt(formatRecordedAt(startTime, new Date(), locale));
+    }, [startTime, locale]);
 
     const parts = [
         recordedAt,

@@ -5,6 +5,7 @@ import {
     isToday,
     isYesterday,
 } from "date-fns";
+import { es as esDateLocale } from "date-fns/locale";
 import type { RecordingTranscript } from "@/components/recording/types";
 import {
     findPreset,
@@ -24,17 +25,31 @@ export function displayTitle(filename: string): string {
     return base.trim() ? base : filename;
 }
 
-/** "Today, 09:12", "Yesterday, 18:40", "Monday, 09:12", "Nov 3, 09:12". */
-export function formatRecordedAt(date: Date | string, now: Date): string {
+/** "Today, 09:12", "Yesterday, 18:40", "Monday, 09:12", "Nov 3, 09:12", in the UI locale. */
+export function formatRecordedAt(
+    date: Date | string,
+    now: Date,
+    locale: UiLocale = "en",
+): string {
     const d = typeof date === "string" ? new Date(date) : date;
     const time = format(d, "HH:mm");
-    if (isToday(d)) return `Today, ${time}`;
-    if (isYesterday(d)) return `Yesterday, ${time}`;
+    const options = locale === "es" ? { locale: esDateLocale } : {};
+    if (isToday(d)) {
+        return translateMessage(locale, "recording.meta.today", { time });
+    }
+    if (isYesterday(d)) {
+        return translateMessage(locale, "recording.meta.yesterday", { time });
+    }
     const days = differenceInDays(now, d);
-    if (days >= 0 && days < 7) return `${format(d, "EEEE")}, ${time}`;
+    if (days >= 0 && days < 7) {
+        const weekday = format(d, "EEEE", options);
+        return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${time}`;
+    }
+    // Spanish reads the day before the month ("3 nov"); English the reverse.
+    const monthDay = locale === "es" ? "d MMM" : "MMM d";
     return isThisYear(d)
-        ? `${format(d, "MMM d")}, ${time}`
-        : `${format(d, "MMM d, yyyy")}, ${time}`;
+        ? `${format(d, monthDay, options)}, ${time}`
+        : `${format(d, `${monthDay}, yyyy`, options)}, ${time}`;
 }
 
 /** Duration as people say it: "45 s", "23 min", "1 h 08 min". */

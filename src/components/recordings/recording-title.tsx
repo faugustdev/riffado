@@ -2,6 +2,7 @@
 
 import { Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { displayTitle } from "@/components/recording/format";
 import { getApiErrorMessage } from "@/lib/api-errors";
 import {
@@ -40,6 +41,7 @@ export function RecordingTitle({
     onEditingChange?: (editing: boolean) => void;
 }) {
     const [editingState, setEditingState] = useState(false);
+    const { t } = useI18n();
     const editing = editingProp ?? editingState;
     const setEditing = (next: boolean) => {
         if (editingProp === undefined) setEditingState(next);
@@ -76,7 +78,7 @@ export function RecordingTitle({
     const commit = async () => {
         const typed = normalizeRecordingTitle(draft);
         if (!typed) {
-            toast.error("Name cannot be empty");
+            toast.error(t("recording.title.nameEmpty"));
             setDraft(shown);
             setEditing(false);
             return;
@@ -85,7 +87,9 @@ export function RecordingTitle({
         if (next.length > MAX_RECORDING_TITLE_LENGTH) {
             refocusRef.current = false;
             toast.error(
-                `Name must be ${MAX_RECORDING_TITLE_LENGTH} characters or fewer`,
+                t("recording.title.tooLong", {
+                    max: MAX_RECORDING_TITLE_LENGTH,
+                }),
             );
             return;
         }
@@ -105,7 +109,10 @@ export function RecordingTitle({
             if (!response.ok) {
                 refocusRef.current = false;
                 toast.error(
-                    await getApiErrorMessage(response, "Failed to rename"),
+                    await getApiErrorMessage(
+                        response,
+                        t("recording.title.renameFailed"),
+                    ),
                 );
                 return;
             }
@@ -116,7 +123,7 @@ export function RecordingTitle({
             onRenamed?.(saved);
         } catch {
             refocusRef.current = false;
-            toast.error("Failed to rename");
+            toast.error(t("recording.title.renameFailed"));
         } finally {
             setSaving(false);
         }
@@ -129,7 +136,7 @@ export function RecordingTitle({
                 value={draft}
                 disabled={saving}
                 maxLength={MAX_RECORDING_TITLE_LENGTH - extensionLength}
-                aria-label="Recording name"
+                aria-label={t("recording.title.inputAria")}
                 onChange={(e) => setDraft(e.target.value)}
                 onBlur={() => {
                     if (!saving) void commit();
@@ -167,7 +174,7 @@ export function RecordingTitle({
                 ref={buttonRef}
                 type="button"
                 onClick={() => setEditing(true)}
-                title="Rename"
+                title={t("recording.action.rename")}
                 className={cn(
                     "block w-full rounded-md px-1 -mx-1 text-left wrap-anywhere outline-none transition-colors",
                     "hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50",
@@ -184,8 +191,8 @@ export function RecordingTitle({
             ref={buttonRef}
             type="button"
             onClick={() => setEditing(true)}
-            title="Rename"
-            aria-label={`Rename ${shown}`}
+            title={t("recording.action.rename")}
+            aria-label={t("recording.title.renameAria", { name: shown })}
             className={cn(
                 "group/title inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md text-left",
                 "hover:bg-accent/60 focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:outline-none",
