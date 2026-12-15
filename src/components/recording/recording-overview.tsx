@@ -156,7 +156,9 @@ export function RecordingOverviewTab({
             setShowTranslated(true);
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Local translation failed",
+                err instanceof Error
+                    ? err.message
+                    : t("transcript.localTranslationFailed"),
             );
         } finally {
             setTranslateProgress(null);
@@ -240,8 +242,14 @@ export function RecordingOverviewTab({
                                         {onDeleteNote && notes.length > 1 ? (
                                             <button
                                                 type="button"
-                                                aria-label={`Delete ${note.title} note`}
-                                                title={`Delete ${note.title}`}
+                                                aria-label={t(
+                                                    "player.overview.deleteNoteAria",
+                                                    { name: note.title },
+                                                )}
+                                                title={t(
+                                                    "player.overview.deleteNoteTitle",
+                                                    { name: note.title },
+                                                )}
                                                 onClick={() =>
                                                     onDeleteNote({
                                                         id: note.id,
@@ -495,7 +503,7 @@ function TemplatePickerMenu({
                         <span className="truncate">{option.name}</span>
                         {existingPromptIds.has(option.id) ? (
                             <Check
-                                aria-label="Generated"
+                                aria-label={t("player.overview.generatedAria")}
                                 className="size-3.5 shrink-0 text-muted-foreground"
                             />
                         ) : null}
@@ -516,7 +524,9 @@ function TemplatePickerMenu({
                                 <span className="truncate">{option.name}</span>
                                 {existingPromptIds.has(option.id) ? (
                                     <Check
-                                        aria-label="Generated"
+                                        aria-label={t(
+                                            "player.overview.generatedAria",
+                                        )}
                                         className="size-3.5 shrink-0 text-muted-foreground"
                                     />
                                 ) : null}
@@ -539,8 +549,12 @@ const SKELETON_BAR =
  * list), so the summary takes its space without pushing anything.
  */
 function SummarySkeleton() {
+    const { t } = useI18n();
     return (
-        <output aria-label="Loading summary" className="flex flex-col gap-3.5">
+        <output
+            aria-label={t("player.overview.loadingAria")}
+            className="flex flex-col gap-3.5"
+        >
             <div className="text-transcript sm:text-lead">
                 {SKELETON_LINES.map((width, i) => (
                     <div

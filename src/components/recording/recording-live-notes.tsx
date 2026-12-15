@@ -103,7 +103,10 @@ export function RecordingLiveNotes({
             );
             if (!response.ok) {
                 throw new Error(
-                    await getApiErrorMessage(response, "Failed to save notes"),
+                    await getApiErrorMessage(
+                        response,
+                        t("player.liveNotes.saveFailed"),
+                    ),
                 );
             }
             const data = (await response.json()) as {
@@ -114,7 +117,9 @@ export function RecordingLiveNotes({
             setSlides(data.slides);
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Failed to save notes",
+                err instanceof Error
+                    ? err.message
+                    : t("player.liveNotes.saveFailed"),
             );
         } finally {
             setSaving(false);
@@ -146,7 +151,7 @@ export function RecordingLiveNotes({
                 onProgress: (info) => setOcrProgress(info),
             });
             if (!extracted.text.trim()) {
-                toast.warning("No readable text detected in that image.");
+                toast.warning(t("dashboard.recorder.noReadableText"));
                 return;
             }
             const label =
@@ -166,11 +171,15 @@ export function RecordingLiveNotes({
             await persist(highlights, nextSlides);
             setExpanded(true);
             toast.success(
-                `Slide OCR saved (${extracted.lineCount} lines). Included in future summaries.`,
+                t("player.liveNotes.slideOcrSaved", {
+                    count: extracted.lineCount,
+                }),
             );
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Local OCR failed",
+                err instanceof Error
+                    ? err.message
+                    : t("dashboard.recorder.ocrFailed"),
             );
         } finally {
             setOcrProgress(null);
@@ -206,7 +215,7 @@ export function RecordingLiveNotes({
                         size="compact"
                         disabled={ocrProgress !== null || saving}
                         onClick={() => fileInputRef.current?.click()}
-                        title="Extract text from a slide or whiteboard image locally with PP-OCRv6 ($0) and inject it into AI summaries"
+                        title={t("player.liveNotes.addSlideTitle")}
                     >
                         {ocrProgress ? (
                             <>
@@ -292,7 +301,9 @@ export function RecordingLiveNotes({
                             </div>
                             <button
                                 type="button"
-                                aria-label="Delete highlight"
+                                aria-label={t(
+                                    "player.liveNotes.deleteHighlightAria",
+                                )}
                                 disabled={saving}
                                 onClick={() =>
                                     void persist(
@@ -335,7 +346,9 @@ export function RecordingLiveNotes({
                             </div>
                             <button
                                 type="button"
-                                aria-label="Delete slide"
+                                aria-label={t(
+                                    "player.liveNotes.deleteSlideAria",
+                                )}
                                 disabled={saving}
                                 onClick={() =>
                                     void persist(

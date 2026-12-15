@@ -87,13 +87,18 @@ function pickRecorderMimeType(): { mimeType: string; extension: string } {
     return { mimeType: "", extension: ".webm" };
 }
 
-function ocrProgressLabel(progress: BrowserOcrProgress): string {
+function ocrProgressLabel(
+    progress: BrowserOcrProgress,
+    t: ReturnType<typeof useI18n>["t"],
+): string {
     if (progress.status === "loading-model") {
         return typeof progress.progress === "number" && progress.progress > 0
-            ? `Loading PP-OCRv6 (${progress.progress}%)…`
-            : "Loading PP-OCRv6 model…";
+            ? t("dashboard.recorder.loadingOcrPct", {
+                  pct: progress.progress,
+              })
+            : t("dashboard.recorder.loadingOcrModel");
     }
-    return "Reading slide text (local OCR)…";
+    return t("dashboard.recorder.readingSlide");
 }
 
 function computeAnalyserRms(analyser: AnalyserNode): number {
@@ -225,13 +230,15 @@ export function WebRecorderDialog({
                 .filter((d) => d.kind === "audioinput")
                 .map((d, idx) => ({
                     deviceId: d.deviceId,
-                    label: d.label.trim() || `Microphone ${idx + 1}`,
+                    label:
+                        d.label.trim() ||
+                        t("dashboard.recorder.microphoneN", { n: idx + 1 }),
                 }));
             setAudioDevices(inputs);
         } catch {
             // Device enumeration is best-effort before mic permission is granted.
         }
-    }, []);
+    }, [t]);
 
     useEffect(() => {
         if (!open) return;
@@ -369,13 +376,11 @@ export function WebRecorderDialog({
 
     const startRecording = async () => {
         if (typeof navigator === "undefined" || !navigator.mediaDevices) {
-            toast.error(
-                "Recording requires a secure HTTPS browser with MediaDevices.",
-            );
+            toast.error(t("dashboard.recorder.needsHttps"));
             return;
         }
         if (typeof MediaRecorder === "undefined") {
-            toast.error("This browser does not support MediaRecorder.");
+            toast.error(t("dashboard.recorder.noMediaRecorder"));
             return;
         }
 
@@ -406,7 +411,9 @@ export function WebRecorderDialog({
             });
             const acquired: MediaStream[] = [micStream];
             const micTrack = micStream.getAudioTracks()[0];
-            setActiveMicLabel(micTrack?.label || "Default microphone");
+            setActiveMicLabel(
+                micTrack?.label || t("dashboard.recorder.defaultMicrophone"),
+            );
             void refreshAudioDevices();
 
             if (audioCtx.state === "suspended") {
@@ -441,9 +448,7 @@ export function WebRecorderDialog({
                     tabSource.connect(dest);
                     tabSource.connect(analyser);
                 } else {
-                    toast.warning(
-                        "Shared tab has no audio track. Recording microphone and screen capture only.",
-                    );
+                    toast.warning(t("dashboard.recorder.tabNoAudio"));
                 }
 
                 // Keep Chromium's Web Audio pull graph clocked while mixing into dest.
@@ -514,7 +519,7 @@ export function WebRecorderDialog({
             toast.error(
                 err instanceof Error
                     ? err.message
-                    : "Could not start recording",
+                    : t("dashboard.recorder.startFailed"),
             );
         }
     };
@@ -577,7 +582,7 @@ export function WebRecorderDialog({
                     onProgress: (info) => setOcrProgress(info),
                 });
                 if (!result.text.trim()) {
-                    toast.warning("No readable text detected in that image.");
+                    toast.warning(t("dashboard.recorder.noReadableText"));
                     return;
                 }
                 setSlides((prev) => [
@@ -592,17 +597,21 @@ export function WebRecorderDialog({
                     },
                 ]);
                 toast.success(
-                    `Slide text extracted (${result.lineCount} lines, local OCR)`,
+                    t("dashboard.recorder.slideTextExtracted", {
+                        count: result.lineCount,
+                    }),
                 );
             } catch (err) {
                 toast.error(
-                    err instanceof Error ? err.message : "Local OCR failed",
+                    err instanceof Error
+                        ? err.message
+                        : t("dashboard.recorder.ocrFailed"),
                 );
             } finally {
                 setOcrProgress(null);
             }
         },
-        [ocrProgress],
+        [ocrProgress, t],
     );
 
     const handleSnapSharedTab = async () => {
@@ -617,7 +626,9 @@ export function WebRecorderDialog({
             );
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Could not capture screen",
+                err instanceof Error
+                    ? err.message
+                    : t("dashboard.recorder.captureFailed"),
             );
         }
     };
@@ -687,16 +698,20 @@ export function WebRecorderDialog({
                 throw new Error(
                     await getApiErrorMessage(
                         response,
-                        "Failed to upload recording",
+                        t("dashboard.recorder.uploadRejected"),
                     ),
                 );
             }
             const data = (await response.json()) as { id?: string };
-            toast.success("Recording saved to Riffado");
+            toast.success(t("dashboard.recorder.savedToRiffado"));
             onUploaded(data.id);
             onOpenChange(false);
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : "Upload failed");
+            toast.error(
+                err instanceof Error
+                    ? err.message
+                    : t("dashboard.recorder.uploadFailed"),
+            );
             setStatus("stopped");
         }
     };
@@ -713,7 +728,7 @@ export function WebRecorderDialog({
             open={open}
             onOpenChange={(next) => {
                 if (!next && isRecordingActive) {
-                    toast.warning("Stop recording before closing.");
+                    toast.warning(t("dashboard.recorder.stopBeforeClosing"));
                     return;
                 }
                 onOpenChange(next);
@@ -960,7 +975,9 @@ export function WebRecorderDialog({
                                     controls
                                     preload="metadata"
                                     src={previewUrl}
-                                    aria-label="Recorded audio preview"
+                                    aria-label={t(
+                                        "dashboard.recorder.previewAudioAria",
+                                    )}
                                     className="h-9 w-full"
                                 />
                                 {!capturedSignal ? (
@@ -976,7 +993,9 @@ export function WebRecorderDialog({
                                     ref={canvasRef}
                                     width={520}
                                     height={56}
-                                    aria-label="Live microphone loudness meter"
+                                    aria-label={t(
+                                        "dashboard.recorder.levelMeterAria",
+                                    )}
                                     className="h-14 w-full rounded-[var(--radius-small)] bg-background/70"
                                 />
                                 {status === "recording" ? (
@@ -1051,12 +1070,14 @@ export function WebRecorderDialog({
                                     onClick={() =>
                                         slideInputRef.current?.click()
                                     }
-                                    title="Attach a slide screenshot or paste an image (Cmd+V) to extract text locally with PP-OCRv6"
+                                    title={t(
+                                        "dashboard.recorder.attachSlideTitle",
+                                    )}
                                 >
                                     {ocrProgress ? (
                                         <>
                                             <Loader2 className="size-3.5 animate-spin" />
-                                            {ocrProgressLabel(ocrProgress)}
+                                            {ocrProgressLabel(ocrProgress, t)}
                                         </>
                                     ) : (
                                         <>
@@ -1135,7 +1156,9 @@ export function WebRecorderDialog({
                                         </div>
                                         <button
                                             type="button"
-                                            aria-label="Remove highlight"
+                                            aria-label={t(
+                                                "dashboard.recorder.removeHighlightAria",
+                                            )}
                                             onClick={() =>
                                                 setHighlights((prev) =>
                                                     prev.filter(
@@ -1172,7 +1195,9 @@ export function WebRecorderDialog({
                                         </div>
                                         <button
                                             type="button"
-                                            aria-label="Remove slide capture"
+                                            aria-label={t(
+                                                "dashboard.recorder.removeSlideAria",
+                                            )}
                                             onClick={() =>
                                                 setSlides((prev) =>
                                                     prev.filter(

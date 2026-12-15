@@ -79,6 +79,7 @@ function TranscribeChip({
     title: string;
     onTranscribe: () => void;
 }) {
+    const { t } = useI18n();
     return (
         <button
             type="button"
@@ -89,9 +90,9 @@ function TranscribeChip({
                 e.stopPropagation();
                 onTranscribe();
             }}
-            aria-label={`Transcribe ${title}`}
+            aria-label={t("dashboard.palette.transcribeAria", { title })}
         >
-            Transcribe
+            {t("palette.footerTranscribe")}
             <CommandEnterKeys />
         </button>
     );
@@ -125,6 +126,7 @@ export function RecordingsGroup({
     onTranscribeRecording?: (id: string) => void;
     runAction: (fn: () => void) => () => void;
 }) {
+    const { t } = useI18n();
     if (recordings.length === 0) return null;
     const overflowCount = Math.max(0, totalCount - recordings.length);
     const now = new Date();
@@ -141,16 +143,18 @@ export function RecordingsGroup({
                 );
                 const subtitle =
                     inFlight === "transcribing"
-                        ? "Transcribing…"
+                        ? t("transcript.transcribing")
                         : (snippet ??
-                          (r.hasTranscript ? null : "Not transcribed yet"));
+                          (r.hasTranscript
+                              ? null
+                              : t("transcript.notTranscribed")));
                 const stateLabel = inFlight
                     ? inFlight === "transcribing"
-                        ? "Transcribing"
-                        : "Summarizing"
+                        ? t("dashboard.palette.transcribing")
+                        : t("dashboard.palette.summarizing")
                     : r.hasTranscript
-                      ? "Transcribed"
-                      : "Not transcribed yet";
+                      ? t("dashboard.palette.transcribed")
+                      : t("transcript.notTranscribed");
                 const subtitleSaysState =
                     inFlight === "transcribing" ||
                     (!inFlight && !r.hasTranscript);
@@ -223,7 +227,7 @@ export function RecordingsGroup({
             })}
             {overflowCount > 0 && (
                 <div className="cmd-more-hint">
-                    {overflowCount} more. Type to narrow the list
+                    {t("dashboard.palette.moreHint", { count: overflowCount })}
                 </div>
             )}
         </Command.Group>
@@ -367,7 +371,9 @@ export function LanguageGroup({
                                 className="size-4 text-strong"
                                 aria-hidden="true"
                             />
-                            <span className="sr-only">Active</span>
+                            <span className="sr-only">
+                                {t("dashboard.palette.activeAria")}
+                            </span>
                         </>
                     ) : null,
                 run: () => onSetLocale(code),
@@ -409,7 +415,9 @@ export function ThemeGroup({
                                 className="size-4 text-strong"
                                 aria-hidden="true"
                             />
-                            <span className="sr-only">Active</span>
+                            <span className="sr-only">
+                                {t("dashboard.palette.activeAria")}
+                            </span>
                         </>
                     ) : null,
                 run: () => onSetTheme(value),
@@ -452,11 +460,15 @@ export function PaletteFooter({
                     <>
                         <Keycap size="small">
                             <ArrowUp aria-hidden="true" />
-                            <span className="sr-only">Up arrow</span>
+                            <span className="sr-only">
+                                {t("dashboard.shortcuts.upArrow")}
+                            </span>
                         </Keycap>
                         <Keycap size="small">
                             <ArrowDown aria-hidden="true" />
-                            <span className="sr-only">Down arrow</span>
+                            <span className="sr-only">
+                                {t("dashboard.shortcuts.downArrow")}
+                            </span>
                         </Keycap>
                     </>
                 }

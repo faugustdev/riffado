@@ -211,7 +211,9 @@ export function RecordingMindMapTab({
             );
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Failed to export PNG",
+                err instanceof Error
+                    ? err.message
+                    : t("player.mindmap.exportPngFailed"),
             );
         }
     };
@@ -309,8 +311,8 @@ export function RecordingMindMapTab({
                                 onClick={() =>
                                     void markmapRef.current?.rescale(1.25)
                                 }
-                                aria-label="Zoom in"
-                                title="Zoom in"
+                                aria-label={t("player.mindmap.zoomIn")}
+                                title={t("player.mindmap.zoomIn")}
                             >
                                 <ZoomIn className="size-3.5" />
                             </Button>
@@ -321,8 +323,8 @@ export function RecordingMindMapTab({
                                 onClick={() =>
                                     void markmapRef.current?.rescale(0.8)
                                 }
-                                aria-label="Zoom out"
-                                title="Zoom out"
+                                aria-label={t("player.mindmap.zoomOut")}
+                                title={t("player.mindmap.zoomOut")}
                             >
                                 <ZoomOut className="size-3.5" />
                             </Button>
@@ -331,8 +333,8 @@ export function RecordingMindMapTab({
                                 variant="quiet"
                                 size="icon-compact"
                                 onClick={() => void markmapRef.current?.fit()}
-                                aria-label="Fit mind map"
-                                title="Fit to view"
+                                aria-label={t("player.mindmap.fitAria")}
+                                title={t("player.mindmap.fitTitle")}
                             >
                                 <Expand className="size-3.5" />
                             </Button>
@@ -343,8 +345,8 @@ export function RecordingMindMapTab({
                                 onClick={() => setCollapsed((c) => !c)}
                                 title={
                                     collapsed
-                                        ? "Expand all branches"
-                                        : "Collapse sub-branches"
+                                        ? t("player.mindmap.expandAllTitle")
+                                        : t("player.mindmap.collapseSubTitle")
                                 }
                             >
                                 {collapsed ? (
@@ -489,7 +491,9 @@ export function RecordingMindMapTab({
                     <svg
                         ref={svgRef}
                         role="img"
-                        aria-label={`Mind map for ${recordingTitle}`}
+                        aria-label={t("player.mindmap.forRecordingAria", {
+                            title: recordingTitle,
+                        })}
                         className="size-full select-none"
                     />
                 </div>

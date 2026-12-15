@@ -58,16 +58,24 @@ const STARTER_QUESTION_KEYS = [
     "ask.starter3",
 ] as const;
 
-function indexProgressLabel(progress: SemanticIndexProgress): string {
+function indexProgressLabel(
+    progress: SemanticIndexProgress,
+    t: ReturnType<typeof useI18n>["t"],
+): string {
     if (progress.status === "loading-model") {
         return typeof progress.progress === "number" && progress.progress > 0
-            ? `Loading embeddings (${progress.progress}%)…`
-            : "Loading local embeddings…";
+            ? t("player.ask.loadingEmbeddingsPct", {
+                  pct: progress.progress,
+              })
+            : t("player.ask.loadingEmbeddings");
     }
     if (progress.completed && progress.total) {
-        return `Indexing chunks ${progress.completed}/${progress.total}…`;
+        return t("player.ask.indexingChunks", {
+            completed: progress.completed,
+            total: progress.total,
+        });
     }
-    return "Searching relevant excerpts…";
+    return t("player.ask.searchingExcerpts");
 }
 
 /**
@@ -196,7 +204,7 @@ export function RecordingAskAiTab({
                 throw new Error(
                     await getApiErrorMessage(
                         response,
-                        "Failed to answer question",
+                        t("player.ask.answerFailed"),
                     ),
                 );
             }
@@ -220,7 +228,7 @@ export function RecordingAskAiTab({
             setMessages((prev) => [...prev, assistantMsg]);
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Failed to ask AI",
+                err instanceof Error ? err.message : t("player.ask.askFailed"),
             );
             setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
             setInput(question);
@@ -244,7 +252,7 @@ export function RecordingAskAiTab({
                                 ? "border-strong/25 bg-surface text-strong"
                                 : "border-border bg-transparent text-muted-foreground hover:text-strong",
                         )}
-                        title="Use local browser embeddings (runonweb/embed) to select the most relevant excerpts before calling your AI provider (~80% fewer tokens)."
+                        title={t("player.ask.localRagTitle")}
                     >
                         <Sparkles className="size-3.5" />
                         {useLocalRag
@@ -310,7 +318,7 @@ export function RecordingAskAiTab({
                                 ? providerDisplayName(msg.provider)
                                 : null,
                             msg.model,
-                            msg.usedRag ? "Local RAG" : null,
+                            msg.usedRag ? t("player.ask.localRagFact") : null,
                         ].filter(Boolean);
 
                         return (
@@ -400,7 +408,9 @@ export function RecordingAskAiTab({
                                                                 <span className="font-mono text-muted-foreground">
                                                                     {match.chunk
                                                                         .timestamp ??
-                                                                        "Excerpt"}
+                                                                        t(
+                                                                            "player.ask.excerpt",
+                                                                        )}
                                                                 </span>
                                                             )}
                                                             <span className="tabular-nums text-muted-foreground">
@@ -435,7 +445,7 @@ export function RecordingAskAiTab({
                     <Loader2 className="size-3.5 animate-spin" />
                     <span>
                         {indexProgress
-                            ? indexProgressLabel(indexProgress)
+                            ? indexProgressLabel(indexProgress, t)
                             : t("ask.thinking")}
                     </span>
                 </div>

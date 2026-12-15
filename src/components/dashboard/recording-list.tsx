@@ -328,7 +328,7 @@ export function RecordingList({
                 </div>
                 <div className="flex items-center justify-between gap-2">
                     <FilterGroup
-                        aria-label="Show recordings"
+                        aria-label={t("dashboard.toolbar.showRecordingsAria")}
                         value={filter}
                         onValueChange={onFilterChange}
                         options={filterOptions}

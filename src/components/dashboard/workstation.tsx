@@ -51,6 +51,7 @@ import {
     matchUploadedRecordings,
     useUploadQueue,
 } from "@/hooks/use-upload-queue";
+import { translateMessage, type UiLocale } from "@/lib/i18n/messages";
 import { rememberLibraryLocation } from "@/lib/library-location";
 import {
     requestNotificationPermission,
@@ -240,6 +241,7 @@ export function Workstation({
         [devices],
     );
     const { providers, prefetch: prefetchProviders } = useProviderList();
+    const { hydrateLocale, locale, t } = useI18n();
 
     // A new account lands here once with `?welcome=1` (straight after
     // sign-up, or from the verification link). Greet it by first name and
@@ -248,11 +250,11 @@ export function Workstation({
     useEffect(() => {
         if (welcomed.current || searchParams.get("welcome") !== "1") return;
         welcomed.current = true;
-        toast.success(welcomeMessage(userName));
+        toast.success(welcomeMessage(userName, locale));
         const url = new URL(window.location.href);
         url.searchParams.delete("welcome");
         window.history.replaceState(window.history.state, "", url);
-    }, [searchParams, userName]);
+    }, [searchParams, userName, locale]);
 
     // Settings is its own page. Entry points warm the route on hover or
     // focus; the page reads providers on the server, so nothing else
@@ -266,7 +268,6 @@ export function Workstation({
     }, [push]);
 
     const { theme, setTheme } = useTheme(initialSettings.theme);
-    const { hydrateLocale, t } = useI18n();
     useEffect(() => {
         hydrateLocale(initialSettings.uiLocale);
     }, [hydrateLocale, initialSettings.uiLocale]);
@@ -375,11 +376,16 @@ export function Workstation({
             if (initialSettings.syncNotifications !== false) {
                 if (newRecordings > 0) {
                     toast.success(
-                        `Synced ${newRecordings} new recording${newRecordings !== 1 ? "s" : ""}`,
+                        t(
+                            newRecordings === 1
+                                ? "dashboard.sync.syncedOne"
+                                : "dashboard.sync.syncedMany",
+                            { count: newRecordings },
+                        ),
                     );
                     chimeNewRecordings();
                 } else {
-                    toast.success("No new recordings");
+                    toast.success(t("dashboard.sync.noNewRecordings"));
                 }
             }
             if (initialSettings.browserNotifications) {
@@ -616,7 +622,7 @@ export function Workstation({
                 if (posthog.__loaded) {
                     posthog.capture("recording_deleted");
                 }
-                toast.success("Recording deleted");
+                toast.success(t("player.workstation.recordingDeleted"));
                 refresh();
             } catch (err) {
                 snapshotList();
@@ -632,7 +638,7 @@ export function Workstation({
                 throw err;
             }
         },
-        [currentRecording, visibleRecordings, refresh, snapshotList],
+        [currentRecording, visibleRecordings, refresh, snapshotList, t],
     );
 
     const handleRenamed = useCallback(
@@ -966,9 +972,14 @@ export function Workstation({
 }
 
 /** The one-time greeting after sign-up: "Welcome to Riffado, Maya". */
-export function welcomeMessage(userName: string | null): string {
+export function welcomeMessage(
+    userName: string | null,
+    locale: UiLocale = "en",
+): string {
     const firstName = userName?.trim().split(/\s+/)[0];
-    return firstName
-        ? `Welcome to Riffado, ${firstName}`
-        : "Welcome to Riffado";
+    return translateMessage(
+        locale,
+        firstName ? "dashboard.welcome.withName" : "dashboard.welcome.generic",
+        firstName ? { name: firstName } : undefined,
+    );
 }
