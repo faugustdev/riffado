@@ -1,3 +1,20 @@
+import { EN_CONNECT } from "./areas/connect.en";
+import { ES_CONNECT } from "./areas/connect.es";
+import { EN_LIBRARY } from "./areas/library.en";
+import { ES_LIBRARY } from "./areas/library.es";
+import { EN_PLAYER } from "./areas/player.en";
+import { ES_PLAYER } from "./areas/player.es";
+import { EN_SETTINGS_ACCOUNT } from "./areas/settings-account.en";
+import { ES_SETTINGS_ACCOUNT } from "./areas/settings-account.es";
+import { EN_SETTINGS_API } from "./areas/settings-api.en";
+import { ES_SETTINGS_API } from "./areas/settings-api.es";
+import { EN_SETTINGS_BILLING } from "./areas/settings-billing.en";
+import { ES_SETTINGS_BILLING } from "./areas/settings-billing.es";
+import { EN_SETTINGS_PROVIDERS } from "./areas/settings-providers.en";
+import { ES_SETTINGS_PROVIDERS } from "./areas/settings-providers.es";
+import { EN_SETTINGS_TRANSCRIPTION } from "./areas/settings-transcription.en";
+import { ES_SETTINGS_TRANSCRIPTION } from "./areas/settings-transcription.es";
+
 export type UiLocale = "en" | "es";
 
 export const DEFAULT_UI_LOCALE: UiLocale = "en";
@@ -17,7 +34,7 @@ export function normalizeUiLocale(value: unknown): UiLocale | null {
     return null;
 }
 
-const EN_MESSAGES = {
+const EN_BASE = {
     // Navigation & sidebar
     "nav.library": "Library",
     "nav.recorders": "Recorders",
@@ -374,9 +391,7 @@ const EN_MESSAGES = {
     "settings.display.saveError": "Failed to save settings. Changes reverted.",
 } as const;
 
-export type MessageKey = keyof typeof EN_MESSAGES;
-
-const ES_MESSAGES: Record<MessageKey, string> = {
+const ES_BASE: Record<keyof typeof EN_BASE, string> = {
     // Navigation & sidebar
     "nav.library": "Biblioteca",
     "nav.recorders": "Grabadoras",
@@ -735,6 +750,32 @@ const ES_MESSAGES: Record<MessageKey, string> = {
     "settings.display.systemDesc": "Seguir preferencia del sistema",
     "settings.display.saveError":
         "No se pudieron guardar los ajustes. Se revirtieron los cambios.",
+};
+
+const EN_MESSAGES = {
+    ...EN_BASE,
+    ...EN_LIBRARY,
+    ...EN_PLAYER,
+    ...EN_CONNECT,
+    ...EN_SETTINGS_TRANSCRIPTION,
+    ...EN_SETTINGS_PROVIDERS,
+    ...EN_SETTINGS_API,
+    ...EN_SETTINGS_ACCOUNT,
+    ...EN_SETTINGS_BILLING,
+} as const;
+
+export type MessageKey = keyof typeof EN_MESSAGES;
+
+const ES_MESSAGES: Record<MessageKey, string> = {
+    ...ES_BASE,
+    ...ES_LIBRARY,
+    ...ES_PLAYER,
+    ...ES_CONNECT,
+    ...ES_SETTINGS_TRANSCRIPTION,
+    ...ES_SETTINGS_PROVIDERS,
+    ...ES_SETTINGS_API,
+    ...ES_SETTINGS_ACCOUNT,
+    ...ES_SETTINGS_BILLING,
 };
 
 export const MESSAGES: Record<UiLocale, Record<MessageKey, string>> = {
