@@ -9,6 +9,7 @@ import {
     Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { getApiErrorMessage } from "@/lib/api-errors";
 import {
@@ -37,6 +38,7 @@ export function RecordingLiveNotes({
     currentTime,
     onPlayFrom,
 }: RecordingLiveNotesProps) {
+    const { t } = useI18n();
     const [highlights, setHighlights] = useState<RecordingHighlight[]>([]);
     const [slides, setSlides] = useState<RecordingSlideCapture[]>([]);
     const [expanded, setExpanded] = useState(false);
@@ -187,7 +189,7 @@ export function RecordingLiveNotes({
                 >
                     <Bookmark className="size-3.5 text-muted-foreground" />
                     <span>
-                        Highlights &amp; slides (OCR)
+                        {t("liveNotes.title")}
                         {totalCount > 0 ? ` (${totalCount})` : ""}
                     </span>
                     {expanded ? (
@@ -213,12 +215,12 @@ export function RecordingLiveNotes({
                                 typeof ocrProgress.progress === "number" &&
                                 ocrProgress.progress > 0
                                     ? `OCR (${ocrProgress.progress}%)…`
-                                    : "Reading slide…"}
+                                    : t("liveNotes.readingSlide")}
                             </>
                         ) : (
                             <>
                                 <ImagePlus className="size-3.5" />
-                                Add slide (OCR)
+                                {t("liveNotes.addSlide")}
                             </>
                         )}
                     </Button>
@@ -250,8 +252,12 @@ export function RecordingLiveNotes({
                             value={draft}
                             disabled={saving}
                             onChange={(e) => setDraft(e.target.value)}
-                            placeholder={`Add highlight at ${formatSegmentTimestamp(Math.round(currentTime))}…`}
-                            aria-label="Add highlight note"
+                            placeholder={t("liveNotes.placeholder", {
+                                time: formatSegmentTimestamp(
+                                    Math.round(currentTime),
+                                ),
+                            })}
+                            aria-label={t("liveNotes.inputAria")}
                             className="h-8 flex-1 rounded-[var(--radius-small)] border border-input bg-background px-2.5 text-xs text-strong outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                         />
                         <Button
@@ -261,7 +267,7 @@ export function RecordingLiveNotes({
                             disabled={saving || !draft.trim()}
                             className="h-8 text-xs"
                         >
-                            Add
+                            {t("liveNotes.add")}
                         </Button>
                     </form>
 
@@ -346,9 +352,7 @@ export function RecordingLiveNotes({
 
                     {totalCount > 0 ? (
                         <p className="text-[11px] text-muted-foreground">
-                            Saved highlights and OCR slide text are
-                            automatically included when generating summaries,
-                            mind maps, or Ask AI answers.
+                            {t("liveNotes.hint")}
                         </p>
                     ) : null}
                 </div>

@@ -4,6 +4,7 @@ import { Search, Settings, TextAlignStart, X } from "lucide-react";
 import type * as React from "react";
 import { useId } from "react";
 import { UserMenu } from "@/components/dashboard/user-menu";
+import { useI18n } from "@/components/i18n-provider";
 import { LogoWordmark } from "@/components/icons/logo";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -72,6 +73,7 @@ export function LibraryNavItem({
     onClick: () => void;
     variant: LibraryNavVariant;
 }) {
+    const { t } = useI18n();
     const s = navStyles[variant];
     return (
         <button
@@ -88,7 +90,7 @@ export function LibraryNavItem({
                 aria-hidden="true"
             />
             <span className={cn("flex-1 font-semibold text-strong", s.label)}>
-                Library
+                {t("nav.library")}
             </span>
             {recordingCount > 0 ? (
                 <span
@@ -119,6 +121,7 @@ export function RecordersSection({
     variant: LibraryNavVariant;
 }) {
     const headingId = useId();
+    const { t } = useI18n();
     if (devices.length === 0) return null;
     const s = navStyles[variant];
     return (
@@ -133,7 +136,7 @@ export function RecordersSection({
                     s.heading,
                 )}
             >
-                Recorders
+                {t("nav.recorders")}
             </h2>
             <ul className="flex flex-col gap-0.5 overflow-y-auto">
                 {devices.map((device) => (
@@ -169,8 +172,8 @@ export function RecordersSection({
                                     }
                                 />
                                 {plaudNeedsReconnect
-                                    ? "Not syncing"
-                                    : "Via Plaud"}
+                                    ? t("nav.notSyncing")
+                                    : t("nav.viaPlaud")}
                             </span>
                         </span>
                     </li>
@@ -205,6 +208,7 @@ export function LibrarySidebar({
     onOpenShortcuts,
     className,
 }: LibrarySidebarProps) {
+    const { t } = useI18n();
     return (
         <aside
             className={cn(
@@ -236,8 +240,8 @@ export function LibrarySidebar({
                                 onQueryChange("");
                             }
                         }}
-                        placeholder="Search"
-                        aria-label="Search recordings and transcripts"
+                        placeholder={t("nav.search")}
+                        aria-label={t("nav.searchAria")}
                         className="min-w-0 flex-1 bg-transparent text-ui text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
                     />
                     {query ? (
@@ -247,7 +251,7 @@ export function LibrarySidebar({
                                 onQueryChange("");
                                 searchRef.current?.focus();
                             }}
-                            aria-label="Clear search"
+                            aria-label={t("nav.clearSearch")}
                             className="squircle flex size-5 items-center justify-center rounded-[var(--radius-small)] text-muted-foreground hover:text-foreground"
                         >
                             <X className="size-3.5" />
@@ -259,7 +263,10 @@ export function LibrarySidebar({
                     )}
                 </search>
 
-                <nav aria-label="Library" className="flex flex-col gap-0.5">
+                <nav
+                    aria-label={t("nav.library")}
+                    className="flex flex-col gap-0.5"
+                >
                     <LibraryNavItem
                         recordingCount={recordingCount}
                         onClick={onShowLibrary}
@@ -290,13 +297,15 @@ export function LibrarySidebar({
                             onClick={onOpenSettings}
                             onPointerEnter={onSettingsIntent}
                             onFocus={onSettingsIntent}
-                            aria-label="Settings"
+                            aria-label={t("nav.settings")}
                             className="text-foreground"
                         >
                             <Settings className="size-4.5" />
                         </Button>
                     </TooltipTrigger>
-                    <TooltipContent side="top">Settings</TooltipContent>
+                    <TooltipContent side="top">
+                        {t("nav.settings")}
+                    </TooltipContent>
                 </Tooltip>
             </div>
         </aside>

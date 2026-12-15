@@ -7,6 +7,7 @@ import {
 } from "next/font/google";
 import { AppProgress } from "@/components/app-progress";
 import { ConfirmDialogProvider } from "@/components/confirm-dialog";
+import { I18nProvider } from "@/components/i18n-provider";
 import { OpenAnalytics } from "@/components/open-analytics";
 import { PostHogAnalytics } from "@/components/posthog-analytics";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -105,28 +106,30 @@ export default function RootLayout({
                         enableSystem
                         disableTransitionOnChange
                     >
-                        {/*
-                          Tooltip provider wraps the app so any descendant
-                          `<Tooltip>` works without a local provider. 200ms
-                          delay is the shadcn default-ish: short enough to
-                          feel responsive, long enough to avoid firing on
-                          incidental mouseovers.
-                        */}
-                        <TooltipProvider delayDuration={200}>
+                        <I18nProvider>
                             {/*
-                              App-wide imperative confirm dialog. Any
-                              client component can `useConfirm()` to get
-                              a Promise-returning function for destructive
-                              flows (delete recording, delete webhook,
-                              delete API key, delete custom prompt, etc.).
-                              One instance, one dialog node, consistent
-                              look + pending-state handling.
+                              Tooltip provider wraps the app so any descendant
+                              `<Tooltip>` works without a local provider. 200ms
+                              delay is the shadcn default-ish: short enough to
+                              feel responsive, long enough to avoid firing on
+                              incidental mouseovers.
                             */}
-                            <ConfirmDialogProvider>
-                                {children}
-                                <Toaster />
-                            </ConfirmDialogProvider>
-                        </TooltipProvider>
+                            <TooltipProvider delayDuration={200}>
+                                {/*
+                                  App-wide imperative confirm dialog. Any
+                                  client component can `useConfirm()` to get
+                                  a Promise-returning function for destructive
+                                  flows (delete recording, delete webhook,
+                                  delete API key, delete custom prompt, etc.).
+                                  One instance, one dialog node, consistent
+                                  look + pending-state handling.
+                                */}
+                                <ConfirmDialogProvider>
+                                    {children}
+                                    <Toaster />
+                                </ConfirmDialogProvider>
+                            </TooltipProvider>
+                        </I18nProvider>
                     </ThemeProvider>
                     <OpenAnalytics />
                     <PostHogAnalytics />

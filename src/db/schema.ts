@@ -538,6 +538,7 @@ export const userSettings = pgTable("user_settings", {
         .notNull()
         .default("comfortable"),
     theme: varchar("theme", { length: 20 }).notNull().default("system"), // 'light', 'dark', 'system'
+    uiLocale: varchar("ui_locale", { length: 10 }).notNull().default("en"), // 'en', 'es'
     // Storage settings
     autoDeleteRecordings: boolean("auto_delete_recordings")
         .notNull()

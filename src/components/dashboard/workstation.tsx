@@ -31,6 +31,7 @@ import {
 } from "@/components/dashboard/workstation-detail-pane";
 import { WorkstationEmptyState } from "@/components/dashboard/workstation-empty-state";
 import { WorkstationHeader } from "@/components/dashboard/workstation-header";
+import { useI18n } from "@/components/i18n-provider";
 import type { RecordingViewRequest } from "@/components/recording/recording-view";
 import { transcriptionProviderStateFor } from "@/components/recording/summary-provider";
 import { SyncStatus } from "@/components/sync-button";
@@ -265,6 +266,10 @@ export function Workstation({
     }, [push]);
 
     const { theme, setTheme } = useTheme(initialSettings.theme);
+    const { hydrateLocale, t } = useI18n();
+    useEffect(() => {
+        hydrateLocale(initialSettings.uiLocale);
+    }, [hydrateLocale, initialSettings.uiLocale]);
     useEffect(() => {
         setToastSound(initialSettings.notificationSound);
     }, [initialSettings.notificationSound]);
@@ -826,15 +831,18 @@ export function Workstation({
                                                             )
                                                         }
                                                         disabled={isProcessing}
-                                                        aria-label="Record audio"
+                                                        aria-label={t(
+                                                            "library.recordAudio",
+                                                        )}
                                                         className="text-foreground"
                                                     >
                                                         <Mic className="size-4" />
                                                     </Button>
                                                 </TooltipTrigger>
                                                 <TooltipContent side="bottom">
-                                                    Record audio from microphone
-                                                    or meeting tab
+                                                    {t(
+                                                        "library.recordAudioTooltip",
+                                                    )}
                                                 </TooltipContent>
                                             </Tooltip>
                                             <Tooltip>
@@ -846,8 +854,12 @@ export function Workstation({
                                                         disabled={isProcessing}
                                                         aria-label={
                                                             isUploading
-                                                                ? "Uploading audio"
-                                                                : "Upload audio"
+                                                                ? t(
+                                                                      "library.uploadingAudio",
+                                                                  )
+                                                                : t(
+                                                                      "library.uploadAudio",
+                                                                  )
                                                         }
                                                         className="text-foreground"
                                                     >
@@ -855,8 +867,9 @@ export function Workstation({
                                                     </Button>
                                                 </TooltipTrigger>
                                                 <TooltipContent side="bottom">
-                                                    Upload an audio file from
-                                                    your computer
+                                                    {t(
+                                                        "library.uploadAudioTooltip",
+                                                    )}
                                                 </TooltipContent>
                                             </Tooltip>
                                         </div>

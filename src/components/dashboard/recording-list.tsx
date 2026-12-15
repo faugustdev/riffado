@@ -23,6 +23,7 @@ import {
     RecordingRow,
     type RecordingRowActions,
 } from "@/components/dashboard/recording-row";
+import { useI18n } from "@/components/i18n-provider";
 import { FilterGroup } from "@/components/ui/filter-group";
 import { useListFlip } from "@/hooks/use-list-flip";
 import {
@@ -42,11 +43,6 @@ export type {
 
 /** Which recordings the list shows. */
 export type LibraryFilter = "all" | "untranscribed";
-
-const FILTER_OPTIONS = [
-    { value: "all", label: "All" },
-    { value: "untranscribed", label: "Untranscribed" },
-] as const satisfies readonly { value: LibraryFilter; label: string }[];
 
 interface TranscriptionData {
     text?: string;
@@ -112,12 +108,6 @@ function transcriptSnippet(
     return `${stripped.slice(0, maxChars - 1).trimEnd()}\u2026`;
 }
 
-function emptyMessage(query: string, filter: LibraryFilter): string {
-    if (query) return "No recordings match your search.";
-    if (filter === "untranscribed") return "Every recording is transcribed.";
-    return "No recordings yet.";
-}
-
 export function RecordingList({
     recordings,
     transcriptions,
@@ -140,6 +130,21 @@ export function RecordingList({
     initialChunkSize,
     ref,
 }: RecordingListProps & { ref?: React.Ref<RecordingListHandle> }) {
+    const { t } = useI18n();
+    const filterOptions = useMemo(
+        () =>
+            [
+                { value: "all", label: t("library.filterAll") },
+                {
+                    value: "untranscribed",
+                    label: t("library.filterUntranscribed"),
+                },
+            ] as const satisfies readonly {
+                value: LibraryFilter;
+                label: string;
+            }[],
+        [t],
+    );
     const [dateTimeFormat] = useState<DateTimeFormat>(initialDateTimeFormat);
     const [sortOrder, setSortOrder] = useState<SortOrder>(initialSortOrder);
     const [density, setDensity] = useState<ListDensity>(initialDensity);
@@ -317,7 +322,7 @@ export function RecordingList({
             <div className="flex flex-col gap-4 pb-3.5 lg:px-6 lg:pt-6.5">
                 <div className="hidden items-baseline justify-between gap-3 lg:flex">
                     <h1 className="font-display text-pane-title font-semibold text-strong select-none">
-                        Library
+                        {t("nav.library")}
                     </h1>
                     {headerActions}
                 </div>
@@ -326,7 +331,7 @@ export function RecordingList({
                         aria-label="Show recordings"
                         value={filter}
                         onValueChange={onFilterChange}
-                        options={FILTER_OPTIONS}
+                        options={filterOptions}
                     />
                     <ListViewMenu
                         sortOrder={sortOrder}
@@ -402,7 +407,11 @@ export function RecordingList({
 
                     {filtered.length === 0 && pendingUploads.length === 0 && (
                         <p className="px-3.5 py-10 text-center text-small text-muted-foreground select-none">
-                            {emptyMessage(query, filter)}
+                            {query
+                                ? t("library.emptyNoMatch")
+                                : filter === "untranscribed"
+                                  ? t("library.emptyAllTranscribed")
+                                  : t("library.emptyNone")}
                         </p>
                     )}
 

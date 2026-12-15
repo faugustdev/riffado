@@ -1,3 +1,5 @@
+import { translateMessage, type UiLocale } from "@/lib/i18n/messages";
+
 export type SummaryStreamPhase =
     | "preparing"
     | "thinking"
@@ -185,27 +187,49 @@ export async function readSummarySseStream(
 export function formatStreamStatusLabel(
     progress: SummaryStreamProgress | null,
     kind: "summary" | "mindmap",
+    locale: UiLocale = "en",
 ): string {
     if (!progress) {
-        return kind === "mindmap" ? "Generating mind map…" : "Summarizing…";
+        return translateMessage(
+            locale,
+            kind === "mindmap" ? "mindmap.generating" : "overview.summarizing",
+        );
     }
-    const modelTag = progress.model ? ` with ${progress.model}` : "";
+    const modelTag = progress.model
+        ? locale === "es"
+            ? ` con ${progress.model}`
+            : ` with ${progress.model}`
+        : "";
     if (progress.phase === "preparing") {
-        return kind === "mindmap"
-            ? `Preparing mind map${modelTag}…`
-            : `Preparing summary${modelTag}…`;
+        return translateMessage(
+            locale,
+            kind === "mindmap"
+                ? "mindmap.streamPreparing"
+                : "overview.streamPreparing",
+            { model: modelTag },
+        );
     }
     if (progress.phase === "thinking") {
         const detail =
             progress.reasoningChars > 0
                 ? ` (${progress.reasoningChars.toLocaleString()} chars)`
                 : "";
-        return `Reasoning${modelTag}${detail}…`;
+        return translateMessage(locale, "overview.streamReasoning", {
+            model: modelTag,
+            detail,
+        });
     }
     if (progress.phase === "saving") {
-        return kind === "mindmap" ? "Saving mind map…" : "Saving summary…";
+        return translateMessage(
+            locale,
+            kind === "mindmap"
+                ? "mindmap.streamSaving"
+                : "overview.streamSaving",
+        );
     }
-    return kind === "mindmap"
-        ? `Building mind map${modelTag}…`
-        : `Writing summary${modelTag}…`;
+    return translateMessage(
+        locale,
+        kind === "mindmap" ? "mindmap.streamWriting" : "overview.streamWriting",
+        { model: modelTag },
+    );
 }

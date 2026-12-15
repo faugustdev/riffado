@@ -1,4 +1,5 @@
 import type { userSettings } from "@/db/schema";
+import { normalizeUiLocale, type UiLocale } from "@/lib/i18n/messages";
 
 export interface InitialSettings {
     dateTimeFormat: "relative" | "absolute" | "iso";
@@ -6,6 +7,7 @@ export interface InitialSettings {
     itemsPerPage: number;
     listDensity: "comfortable" | "compact";
     theme: "light" | "dark" | "system";
+    uiLocale: UiLocale;
     defaultPlaybackSpeed: number;
     defaultVolume: number;
     autoPlayNext: boolean;
@@ -32,6 +34,7 @@ export const INITIAL_SETTINGS_DEFAULTS: InitialSettings = {
     itemsPerPage: 50,
     listDensity: "comfortable",
     theme: "system",
+    uiLocale: "en",
     defaultPlaybackSpeed: 1.0,
     defaultVolume: 75,
     autoPlayNext: false,
@@ -60,6 +63,9 @@ export function initialSettingsFromRow(row: Row): InitialSettings {
             INITIAL_SETTINGS_DEFAULTS.listDensity) as InitialSettings["listDensity"],
         theme: (r?.theme ??
             INITIAL_SETTINGS_DEFAULTS.theme) as InitialSettings["theme"],
+        uiLocale:
+            normalizeUiLocale(r?.uiLocale) ??
+            INITIAL_SETTINGS_DEFAULTS.uiLocale,
         defaultPlaybackSpeed:
             r?.defaultPlaybackSpeed ??
             INITIAL_SETTINGS_DEFAULTS.defaultPlaybackSpeed,

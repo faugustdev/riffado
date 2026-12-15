@@ -3,6 +3,7 @@
 import { ChevronLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { SettingsPageHeader } from "@/components/settings/section-header";
 import { SettingsContent } from "@/components/settings-content";
 import { buildSettingsNav } from "@/components/settings-nav-config";
@@ -48,7 +49,11 @@ export function SettingsPageContent({
     canChangeEmail = false,
 }: SettingsPageContentProps) {
     const router = useRouter();
-    const nav = useMemo(() => buildSettingsNav({ isHosted }), [isHosted]);
+    const { locale, t } = useI18n();
+    const nav = useMemo(
+        () => buildSettingsNav({ isHosted, locale }),
+        [isHosted, locale],
+    );
     const [providers, setProviders] = useState(initialProviders);
     const [mobileView, setMobileView] = useState<"list" | "page">("list");
     const [pushed, setPushed] = useState(false);
@@ -214,7 +219,7 @@ export function SettingsPageContent({
                         )}
                     >
                         <ChevronLeft className="size-4.5" aria-hidden="true" />
-                        Settings
+                        {t("settings.title")}
                     </button>
                     {current && (
                         <>

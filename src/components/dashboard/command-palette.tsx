@@ -5,12 +5,14 @@ import { Loader2, Search, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActionsGroup,
+    LanguageGroup,
     PaletteFooter,
     RECORDING_CAP,
     RecordingsGroup,
     recordingItemValue,
     ThemeGroup,
 } from "@/components/dashboard/command-palette-parts";
+import { useI18n } from "@/components/i18n-provider";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { DateTimeFormat } from "@/lib/format-date";
 import { filterRecordingsByQuery } from "@/lib/recordings/search";
@@ -73,6 +75,7 @@ export function CommandPalette({
     onSetTheme,
     onTranscribeRecording,
 }: CommandPaletteProps) {
+    const { locale, setLocale, t } = useI18n();
     // Wrap action handlers so the palette closes first, then the
     // action runs on the next tick. Without the defer, dialogs the
     // action opens (settings, shortcuts) race the palette's own
@@ -228,10 +231,12 @@ export function CommandPalette({
                 className="squircle top-24 translate-y-0 gap-0 overflow-hidden rounded-[24px] p-0 sm:max-w-160"
                 showCloseButton={false}
             >
-                <DialogTitle className="sr-only">Command palette</DialogTitle>
+                <DialogTitle className="sr-only">
+                    {t("palette.title")}
+                </DialogTitle>
                 <Command
                     className="command-palette"
-                    label="Command palette"
+                    label={t("palette.title")}
                     shouldFilter={false}
                     value={activeValue}
                     onValueChange={setActiveValue}
@@ -247,8 +252,8 @@ export function CommandPalette({
                             onValueChange={setSearch}
                             placeholder={
                                 semanticMode
-                                    ? "Semantic search by concept across transcripts (local)"
-                                    : "Search recordings, transcripts and actions"
+                                    ? t("palette.semanticPlaceholder")
+                                    : t("palette.searchPlaceholder")
                             }
                             className="min-w-0 flex-1 bg-transparent text-base leading-5.5 text-strong outline-none placeholder:text-muted-foreground"
                         />
@@ -256,7 +261,7 @@ export function CommandPalette({
                             type="button"
                             onClick={() => setSemanticMode((v) => !v)}
                             aria-pressed={semanticMode}
-                            title="Toggle local semantic search powered by runonweb/embed (all-MiniLM-L6-v2, $0)"
+                            title={t("palette.semanticTooltip")}
                             className={cn(
                                 "squircle inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-small)] border px-2 py-1 text-xs font-medium transition-colors",
                                 semanticMode
@@ -269,7 +274,7 @@ export function CommandPalette({
                             ) : (
                                 <Sparkles className="size-3" />
                             )}
-                            Semantic
+                            {t("palette.semantic")}
                         </button>
                     </div>
 
@@ -282,16 +287,18 @@ export function CommandPalette({
                                         semanticProgress?.total
                                       ? `Indexing transcripts (${semanticProgress.completed}/${semanticProgress.total})…`
                                       : "Searching semantically…"
-                                : "No matches."}
+                                : t("palette.noMatches")}
                             <div className="cmd-empty-hint">
                                 {semanticMode
-                                    ? "Describe an idea or topic even without exact keywords."
-                                    : "Try searching by something you talked about, or enable Semantic."}
+                                    ? t("palette.emptyHintSemantic")
+                                    : t("palette.emptyHintDefault")}
                             </div>
                         </Command.Empty>
 
                         {semanticMode && semanticMatches.length > 0 ? (
-                            <Command.Group heading="Semantic matches">
+                            <Command.Group
+                                heading={t("palette.semanticMatches")}
+                            >
                                 {semanticMatches.map((match) => {
                                     const rec = recordingById.get(
                                         match.chunk.recordingId,
@@ -342,7 +349,11 @@ export function CommandPalette({
                         <RecordingsGroup
                             recordings={visibleRecordings}
                             totalCount={matchingRecordings.length}
-                            heading={search.trim() ? "Recordings" : "Recent"}
+                            heading={
+                                search.trim()
+                                    ? t("palette.groupRecordings")
+                                    : t("palette.groupRecent")
+                            }
                             transcriptions={transcriptions}
                             currentRecording={currentRecording}
                             inFlightActions={inFlightActions}
@@ -359,6 +370,13 @@ export function CommandPalette({
                             onUpload={onUpload}
                             onOpenSettings={onOpenSettings}
                             onOpenShortcuts={onOpenShortcuts}
+                            matches={matchesLabel}
+                            runAction={runAction}
+                        />
+
+                        <LanguageGroup
+                            currentLocale={locale}
+                            onSetLocale={setLocale}
                             matches={matchesLabel}
                             runAction={runAction}
                         />

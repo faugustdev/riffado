@@ -3,6 +3,7 @@
 import { Menu, Mic, RefreshCw, Upload } from "lucide-react";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { PhoneDrawer } from "@/components/dashboard/phone-drawer";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { useSettledSpin } from "@/hooks/use-settled-spin";
 import { formatSyncedAgo } from "@/lib/format-date";
@@ -91,6 +92,7 @@ export function WorkstationHeader({
     inert = false,
     className,
 }: Props) {
+    const { t } = useI18n();
     const [menuOpen, setMenuOpen] = useState(false);
     const menuButtonRef = useRef<HTMLButtonElement>(null);
     const now = useMinuteClock();
@@ -128,7 +130,7 @@ export function WorkstationHeader({
                             variant="ghost"
                             size="icon"
                             className={iconButtonClass}
-                            aria-label="Open menu"
+                            aria-label={t("nav.openMenu")}
                         >
                             <Menu className="size-5.5" aria-hidden="true" />
                         </Button>
@@ -136,7 +138,7 @@ export function WorkstationHeader({
                 />
                 <div className="flex min-w-0 flex-1 flex-col gap-px pl-1.5">
                     <h1 className="truncate font-display text-section-title leading-6.5 font-semibold text-strong select-none">
-                        Library
+                        {t("nav.library")}
                     </h1>
                     {status ? (
                         <p
@@ -154,7 +156,11 @@ export function WorkstationHeader({
                         className={cn(iconButtonClass, "disabled:opacity-100")}
                         onClick={onSync}
                         disabled={isAutoSyncing}
-                        aria-label={failed ? "Retry sync" : "Sync now"}
+                        aria-label={
+                            failed
+                                ? t("library.retrySync")
+                                : t("library.syncNow")
+                        }
                     >
                         <RefreshCw
                             ref={spin.ref}
@@ -174,7 +180,7 @@ export function WorkstationHeader({
                         className={iconButtonClass}
                         onClick={onTriggerRecord}
                         disabled={isProcessing}
-                        aria-label="Record audio"
+                        aria-label={t("library.recordAudio")}
                     >
                         <Mic className="size-5" aria-hidden="true" />
                     </Button>
@@ -186,7 +192,9 @@ export function WorkstationHeader({
                     onClick={onTriggerUpload}
                     disabled={isProcessing}
                     aria-label={
-                        isUploading ? "Uploading audio" : "Upload audio"
+                        isUploading
+                            ? t("library.uploadingAudio")
+                            : t("library.uploadAudio")
                     }
                 >
                     <Upload className="size-5" aria-hidden="true" />

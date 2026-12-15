@@ -1,10 +1,11 @@
 "use client";
 
-import { Keyboard, LogOut, Shield } from "lucide-react";
+import { Globe, Keyboard, LogOut, Shield } from "lucide-react";
 import { useRouter } from "next/navigation";
 import posthog from "posthog-js";
 import { useRef, useState } from "react";
 import { AppLinksMenuItems, AppVersionLine } from "@/components/app-links";
+import { useI18n } from "@/components/i18n-provider";
 import { ReportBugDialog } from "@/components/report-bug-dialog";
 import {
     DropdownMenu,
@@ -100,6 +101,7 @@ export function UserMenu({
     onOpenShortcuts,
 }: UserMenuProps) {
     const { push } = useRouter();
+    const { locale, setLocale, t } = useI18n();
     const logOut = useLogOut();
     const [reportOpen, setReportOpen] = useState(false);
     // Set by Report a bug; the dialog opens once the menu has closed and
@@ -116,12 +118,12 @@ export function UserMenu({
                     <button
                         ref={triggerRef}
                         type="button"
-                        aria-label="Account menu"
+                        aria-label={t("nav.accountMenu")}
                         className="squircle flex min-w-0 flex-1 items-center gap-2.5 rounded-[var(--radius-inner)] px-1.5 py-1 text-left outline-none select-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent"
                     >
                         <AccountAvatar initials={initials} />
                         <span className="truncate text-ui font-medium text-foreground">
-                            {userName || userEmail || "Account"}
+                            {userName || userEmail || t("nav.account")}
                         </span>
                     </button>
                 </DropdownMenuTrigger>
@@ -139,7 +141,7 @@ export function UserMenu({
                         <AccountAvatar initials={initials} size="large" />
                         <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-medium">
-                                {name ?? userEmail ?? "Account"}
+                                {name ?? userEmail ?? t("nav.account")}
                             </p>
                             {name && userEmail ? (
                                 <p className="truncate text-xs text-muted-foreground">
@@ -150,15 +152,30 @@ export function UserMenu({
                     </div>
 
                     <div className="p-1">
+                        <DropdownMenuItem
+                            onSelect={() =>
+                                setLocale(locale === "es" ? "en" : "es")
+                            }
+                        >
+                            <Globe />
+                            <span className="flex-1">{t("nav.language")}</span>
+                            <span className="text-xs text-muted-foreground">
+                                {locale === "es" ? "Español" : "English"}
+                            </span>
+                        </DropdownMenuItem>
                         <DropdownMenuItem onSelect={onOpenShortcuts}>
                             <Keyboard />
-                            <span className="flex-1">Keyboard shortcuts</span>
+                            <span className="flex-1">
+                                {t("nav.keyboardShortcuts")}
+                            </span>
                             <Kbd>?</Kbd>
                         </DropdownMenuItem>
                         {isAdmin && (
                             <DropdownMenuItem onSelect={() => push("/admin")}>
                                 <Shield />
-                                <span className="flex-1">Admin dashboard</span>
+                                <span className="flex-1">
+                                    {t("nav.adminDashboard")}
+                                </span>
                             </DropdownMenuItem>
                         )}
                         <DropdownMenuSeparator />
@@ -173,7 +190,7 @@ export function UserMenu({
                             onSelect={logOut}
                         >
                             <LogOut />
-                            Log out
+                            {t("nav.logOut")}
                         </DropdownMenuItem>
                     </div>
 

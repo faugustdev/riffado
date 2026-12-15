@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsSelectTrigger } from "@/components/settings/settings-select";
 import {
@@ -16,43 +17,15 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { useSettings } from "@/hooks/use-settings";
+import {
+    normalizeUiLocale,
+    SUPPORTED_UI_LOCALES,
+    type UiLocale,
+} from "@/lib/i18n/messages";
 import { toast } from "@/lib/toast";
 
-const dateTimeFormatOptions = [
-    {
-        label: "Relative",
-        value: "relative",
-        description: "e.g., 2 hours ago",
-    },
-    {
-        label: "Absolute",
-        value: "absolute",
-        description: "e.g., Jan 15, 2024 3:45 PM",
-    },
-    {
-        label: "ISO",
-        value: "iso",
-        description: "e.g., 2024-01-15T15:45:00Z",
-    },
-];
-
-const sortOrderOptions = [
-    { label: "Newest first", value: "newest" },
-    { label: "Oldest first", value: "oldest" },
-    { label: "By name", value: "name" },
-];
-
-const themeOptions = [
-    { label: "Light", value: "light" },
-    { label: "Dark", value: "dark" },
-    {
-        label: "System",
-        value: "system",
-        description: "Follow system preference",
-    },
-];
-
 export function DisplaySection() {
+    const { locale, setLocale, hydrateLocale, t } = useI18n();
     const { isLoadingSettings, isSavingSettings, setIsLoadingSettings } =
         useSettings();
     const [dateTimeFormat, setDateTimeFormat] = useState("relative");
@@ -61,6 +34,40 @@ export function DisplaySection() {
     const [itemsPerPage, setItemsPerPage] = useState(50);
     const [theme, setTheme] = useState("system");
     const saveTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+
+    const dateTimeFormatOptions = [
+        {
+            label: t("settings.display.relative"),
+            value: "relative",
+            description: t("settings.display.relativeDesc"),
+        },
+        {
+            label: t("settings.display.absolute"),
+            value: "absolute",
+            description: t("settings.display.absoluteDesc"),
+        },
+        {
+            label: t("settings.display.iso"),
+            value: "iso",
+            description: t("settings.display.isoDesc"),
+        },
+    ];
+
+    const sortOrderOptions = [
+        { label: t("settings.display.newest"), value: "newest" },
+        { label: t("settings.display.oldest"), value: "oldest" },
+        { label: t("settings.display.byName"), value: "name" },
+    ];
+
+    const themeOptions = [
+        { label: t("settings.display.light"), value: "light" },
+        { label: t("settings.display.dark"), value: "dark" },
+        {
+            label: t("settings.display.system"),
+            value: "system",
+            description: t("settings.display.systemDesc"),
+        },
+    ];
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -74,6 +81,8 @@ export function DisplaySection() {
                     );
                     setItemsPerPage(data.itemsPerPage ?? 50);
                     setTheme(data.theme ?? "system");
+                    const loadedLocale = normalizeUiLocale(data.uiLocale);
+                    if (loadedLocale) hydrateLocale(loadedLocale);
                 }
             } catch (error) {
                 console.error("Failed to fetch settings:", error);
@@ -82,7 +91,7 @@ export function DisplaySection() {
             }
         };
         fetchSettings();
-    }, [setIsLoadingSettings]);
+    }, [hydrateLocale, setIsLoadingSettings]);
 
     useEffect(() => {
         return () => {
@@ -152,7 +161,7 @@ export function DisplaySection() {
                     const prev = previousValues.theme;
                     if (typeof prev === "string") setTheme(prev);
                 }
-                toast.error("Failed to save settings. Changes reverted.");
+                toast.error(t("settings.display.saveError"));
             }
         };
 
@@ -165,15 +174,48 @@ export function DisplaySection() {
 
     return (
         <SettingsGroup
-            title="Display"
-            description="How dates, lists and the app look"
+            title={t("settings.display.title")}
+            description={t("settings.display.description")}
         >
             {isLoadingSettings ? (
-                <SettingsRowsSkeleton rows={4} />
+                <SettingsRowsSkeleton rows={5} />
             ) : (
                 <SettingsRows>
                     <SettingsRow
-                        label="Dates and times"
+                        label={t("settings.display.language")}
+                        description={t("settings.display.languageDesc")}
+                        controlId="ui-locale"
+                        control={
+                            <Select
+                                value={locale}
+                                onValueChange={(value) => {
+                                    const next = value as UiLocale;
+                                    setLocale(next, { persistToServer: true });
+                                }}
+                                disabled={isSavingSettings}
+                            >
+                                <SettingsSelectTrigger id="ui-locale">
+                                    <SelectValue>
+                                        {SUPPORTED_UI_LOCALES.find(
+                                            (opt) => opt.code === locale,
+                                        )?.nativeLabel || "English"}
+                                    </SelectValue>
+                                </SettingsSelectTrigger>
+                                <SelectContent align="end">
+                                    {SUPPORTED_UI_LOCALES.map((option) => (
+                                        <SelectItem
+                                            key={option.code}
+                                            value={option.code}
+                                        >
+                                            {option.nativeLabel}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        }
+                    />
+                    <SettingsRow
+                        label={t("settings.display.dates")}
                         controlId="date-time-format"
                         control={
                             <Select
@@ -191,7 +233,8 @@ export function DisplaySection() {
                                         {dateTimeFormatOptions.find(
                                             (opt) =>
                                                 opt.value === dateTimeFormat,
-                                        )?.label || "Relative"}
+                                        )?.label ||
+                                            t("settings.display.relative")}
                                     </SelectValue>
                                 </SettingsSelectTrigger>
                                 <SelectContent align="end">
@@ -213,7 +256,7 @@ export function DisplaySection() {
                         }
                     />
                     <SettingsRow
-                        label="Recording order"
+                        label={t("settings.display.order")}
                         controlId="sort-order"
                         control={
                             <Select
@@ -232,7 +275,8 @@ export function DisplaySection() {
                                             (opt) =>
                                                 opt.value ===
                                                 recordingListSortOrder,
-                                        )?.label || "Newest first"}
+                                        )?.label ||
+                                            t("settings.display.newest")}
                                     </SelectValue>
                                 </SettingsSelectTrigger>
                                 <SelectContent align="end">
@@ -249,8 +293,8 @@ export function DisplaySection() {
                         }
                     />
                     <SettingsRow
-                        label="Recordings per page"
-                        description="Between 10 and 100"
+                        label={t("settings.display.perPage")}
+                        description={t("settings.display.perPageDesc")}
                         controlId="items-per-page"
                         control={
                             <Input
@@ -278,7 +322,7 @@ export function DisplaySection() {
                         }
                     />
                     <SettingsRow
-                        label="Theme"
+                        label={t("settings.display.theme")}
                         controlId="theme"
                         control={
                             <Select
@@ -295,7 +339,8 @@ export function DisplaySection() {
                                     <SelectValue>
                                         {themeOptions.find(
                                             (opt) => opt.value === theme,
-                                        )?.label || "System"}
+                                        )?.label ||
+                                            t("settings.display.system")}
                                     </SelectValue>
                                 </SettingsSelectTrigger>
                                 <SelectContent align="end">
