@@ -173,6 +173,8 @@ export function RecordingView({
         summaryLoadStatus,
         retrySummaryLoad,
         isSummarizing,
+        summaryStream,
+        mindMapStream,
         summarizingIds,
         summaryPreset,
         summaryPromptOptions,
@@ -413,6 +415,7 @@ export function RecordingView({
                                         }
                                         onRetryLoad={retrySummaryLoad}
                                         isSummarizing={isSummarizing}
+                                        streamProgress={summaryStream}
                                         error={summaryError}
                                         providerState={summaryProviderState}
                                         onSummarize={() =>
@@ -438,6 +441,7 @@ export function RecordingView({
                                     hasTranscript={hasTranscript}
                                     mindMap={mindMapNote}
                                     isGenerating={isGeneratingMindMap}
+                                    streamProgress={mindMapStream}
                                     error={summaryError}
                                     providerState={summaryProviderState}
                                     onGenerate={() =>

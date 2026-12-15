@@ -28,7 +28,9 @@ import type {
     SummaryLoadStatus,
     SummaryNote,
     SummaryPromptOption,
+    SummaryStreamProgress,
 } from "@/hooks/use-transcription-summary";
+import { formatStreamStatusLabel } from "@/lib/summary/stream-events";
 import { toast } from "@/lib/toast";
 import {
     type BrowserTranslateProgress,
@@ -66,6 +68,7 @@ interface Props {
     expectSummary: boolean;
     onRetryLoad: () => void;
     isSummarizing: boolean;
+    streamProgress?: SummaryStreamProgress | null;
     error: SummaryError | null;
     providerState: SummaryProviderState;
     onSummarize: () => void;
@@ -101,6 +104,7 @@ export function RecordingOverviewTab({
     expectSummary,
     onRetryLoad,
     isSummarizing,
+    streamProgress = null,
     error,
     providerState,
     onSummarize,
@@ -159,9 +163,18 @@ export function RecordingOverviewTab({
 
     if (isSummarizing && notes.length === 0) {
         return (
-            <StatusLine tone="working" className="text-ui text-subtle">
-                Summarizing…
-            </StatusLine>
+            <div className="flex flex-col gap-3.5">
+                <StatusLine tone="working" className="text-ui text-subtle">
+                    {formatStreamStatusLabel(streamProgress, "summary")}
+                </StatusLine>
+                {streamProgress?.preview ? (
+                    <RichMarkdown
+                        content={streamProgress.preview}
+                        onPlayFrom={onPlayFrom}
+                        className="text-transcript text-foreground/90 sm:text-lead"
+                    />
+                ) : null}
+            </div>
         );
     }
 
@@ -295,9 +308,23 @@ export function RecordingOverviewTab({
                 ) : null}
 
                 {isSummarizing ? (
-                    <StatusLine tone="working" className="text-ui text-subtle">
-                        Summarizing…
-                    </StatusLine>
+                    <div className="flex flex-col gap-2.5">
+                        <StatusLine
+                            tone="working"
+                            className="text-ui text-subtle"
+                        >
+                            {formatStreamStatusLabel(streamProgress, "summary")}
+                        </StatusLine>
+                        {streamProgress?.preview ? (
+                            <div className="squircle rounded-[var(--radius-control)] border border-border/80 bg-surface/50 p-3.5">
+                                <RichMarkdown
+                                    content={streamProgress.preview}
+                                    onPlayFrom={onPlayFrom}
+                                    className="text-small text-foreground/90"
+                                />
+                            </div>
+                        ) : null}
+                    </div>
                 ) : null}
 
                 <div className="flex flex-col gap-3.5">

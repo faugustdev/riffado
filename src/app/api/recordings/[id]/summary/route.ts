@@ -9,24 +9,142 @@ import {
 import { requireApiSession } from "@/lib/auth-server";
 import { DEMO_SUMMARIES, isDemoRecordingId } from "@/lib/demo/fixtures";
 import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
-import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
+import {
+    AppError,
+    apiHandler,
+    ErrorCode,
+    mapErrorToAppError,
+} from "@/lib/errors";
 import { generateSummaryForRecording } from "@/lib/summary/generate-summary";
+import {
+    formatSseEvent,
+    SSE_HEARTBEAT,
+    type SummaryStreamEvent,
+} from "@/lib/summary/stream-events";
 
 type IdContext = { params: Promise<{ id: string }> };
+
+const STREAM_HEARTBEAT_MS = 10_000;
 
 export const POST = apiHandler<IdContext>(async (request, context) => {
     const session = await requireApiSession(request);
 
     const { id } = await (context as IdContext).params;
-    const body = await request.json().catch(() => ({}));
-    const presetId = (body.preset as string) || undefined;
+    const body = (await request.json().catch(() => ({}))) as {
+        preset?: unknown;
+        stream?: unknown;
+    };
+    const presetId =
+        typeof body.preset === "string" && body.preset
+            ? body.preset
+            : undefined;
+    const wantsStream =
+        body.stream === true ||
+        (request.headers.get("accept")?.includes("text/event-stream") ?? false);
 
-    const result = await generateSummaryForRecording(session.user.id, id, {
-        presetId,
-        trigger: "manual",
+    if (!wantsStream) {
+        const result = await generateSummaryForRecording(session.user.id, id, {
+            presetId,
+            trigger: "manual",
+            signal: request.signal,
+        });
+
+        return NextResponse.json(result);
+    }
+
+    const encoder = new TextEncoder();
+    const abortController = new AbortController();
+    const onRequestAbort = () => abortController.abort();
+    request.signal.addEventListener("abort", onRequestAbort, { once: true });
+
+    let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+    let closed = false;
+
+    const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+            const safeEnqueue = (chunk: string) => {
+                if (closed) return;
+                try {
+                    controller.enqueue(encoder.encode(chunk));
+                } catch {
+                    closed = true;
+                }
+            };
+
+            const safeClose = () => {
+                if (closed) return;
+                closed = true;
+                if (heartbeatTimer !== null) {
+                    clearInterval(heartbeatTimer);
+                    heartbeatTimer = null;
+                }
+                request.signal.removeEventListener("abort", onRequestAbort);
+                try {
+                    controller.close();
+                } catch {
+                    // Already closed
+                }
+            };
+
+            const sendEvent = (event: SummaryStreamEvent) => {
+                safeEnqueue(formatSseEvent(event));
+            };
+
+            sendEvent({ type: "status", phase: "preparing" });
+
+            heartbeatTimer = setInterval(() => {
+                safeEnqueue(SSE_HEARTBEAT);
+            }, STREAM_HEARTBEAT_MS);
+
+            void (async () => {
+                try {
+                    const result = await generateSummaryForRecording(
+                        session.user.id,
+                        id,
+                        {
+                            presetId,
+                            trigger: "manual",
+                            stream: true,
+                            signal: abortController.signal,
+                            onEvent: sendEvent,
+                        },
+                    );
+                    sendEvent({ type: "done", result });
+                } catch (err) {
+                    if (!abortController.signal.aborted) {
+                        const appError = mapErrorToAppError(err);
+                        sendEvent({
+                            type: "error",
+                            code: appError.code,
+                            message: appError.message,
+                            statusCode: appError.statusCode,
+                        });
+                    }
+                } finally {
+                    safeClose();
+                }
+            })();
+        },
+        cancel() {
+            closed = true;
+            if (heartbeatTimer !== null) {
+                clearInterval(heartbeatTimer);
+                heartbeatTimer = null;
+            }
+            request.signal.removeEventListener("abort", onRequestAbort);
+            abortController.abort();
+        },
     });
 
-    return NextResponse.json(result);
+    return new Response(stream, {
+        status: 200,
+        headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+            Connection: "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    });
 });
 
 // GET - Fetch existing summary

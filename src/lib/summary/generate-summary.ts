@@ -30,6 +30,10 @@ import {
     type RecordingLiveContext,
 } from "@/lib/ocr/live-context";
 import { captureServerEvent } from "@/lib/posthog-server";
+import {
+    extractStreamingSummaryPreview,
+    type SummaryStreamEvent,
+} from "@/lib/summary/stream-events";
 import { upsertEnhancement } from "@/lib/transcription/persist";
 import {
     formatSegmentsAsText,
@@ -46,6 +50,12 @@ export interface GenerateSummaryOptions {
     presetId?: string;
     /** Analytics `trigger` property on the `summary_generated` event. */
     trigger?: "manual" | "auto";
+    /** Stream tokens from the AI provider and emit progress via `onEvent`. */
+    stream?: boolean;
+    /** Optional abort signal forwarded to the upstream provider request. */
+    signal?: AbortSignal;
+    /** Receives live progress and preview deltas when `stream` is true. */
+    onEvent?: (event: SummaryStreamEvent) => void;
 }
 
 export interface GenerateSummaryResult {
@@ -96,6 +106,19 @@ function isReasoningModel(model: string): boolean {
 function resolveSummaryMaxTokens(model: string, richMarkdown: boolean): number {
     if (isReasoningModel(model)) return 16_000;
     return richMarkdown ? 8_000 : 4_096;
+}
+
+interface StreamingDeltaWithReasoning {
+    content?: string | null;
+    reasoning_content?: string | null;
+    reasoning?: string | null;
+}
+
+function isInsideOpenThinkTag(raw: string): boolean {
+    const openIdx = raw.lastIndexOf("<think>");
+    if (openIdx === -1) return false;
+    const closeIdx = raw.lastIndexOf("</think>");
+    return closeIdx < openIdx;
 }
 
 /**
@@ -274,26 +297,139 @@ export async function generateSummaryForRecording(
         ? `${baseSystem} ${languageDirective}`
         : baseSystem;
 
-    const response = await openai.chat.completions.create(
-        buildChatCompletionParams({
-            model,
-            messages: [
-                { role: "system", content: systemContent },
-                { role: "user", content: prompt },
-            ],
-            temperature: 0.5,
-            maxTokens: resolveSummaryMaxTokens(model, richMarkdown),
-        }),
-    );
+    const completionParams = buildChatCompletionParams({
+        model,
+        messages: [
+            { role: "system", content: systemContent },
+            { role: "user", content: prompt },
+        ],
+        temperature: 0.5,
+        maxTokens: resolveSummaryMaxTokens(model, richMarkdown),
+    });
 
-    const choice = response.choices[0];
-    const rawContent = stripReasoningTags(
-        choice?.message?.content?.trim() || "",
-    );
+    let rawResponseText = "";
+    let finishReason: string | null | undefined;
+
+    if (opts.stream) {
+        opts.onEvent?.({
+            type: "status",
+            phase: isReasoningModel(model) ? "thinking" : "writing",
+            model,
+            provider: credentials.provider,
+            reasoningChars: 0,
+            outputChars: 0,
+        });
+
+        const completionStream = await openai.chat.completions.create(
+            { ...completionParams, stream: true },
+            opts.signal ? { signal: opts.signal } : undefined,
+        );
+
+        let reasoningChars = 0;
+        let lastEmittedPreview = "";
+        let lastPhase: "thinking" | "writing" = isReasoningModel(model)
+            ? "thinking"
+            : "writing";
+        let lastEmitAt = 0;
+
+        for await (const chunk of completionStream) {
+            const firstChoice = chunk.choices?.[0];
+            if (firstChoice?.finish_reason) {
+                finishReason = firstChoice.finish_reason;
+            }
+            const delta = firstChoice?.delta as
+                | StreamingDeltaWithReasoning
+                | undefined;
+            if (!delta) continue;
+
+            const reasoningPiece =
+                (typeof delta.reasoning_content === "string"
+                    ? delta.reasoning_content
+                    : "") +
+                (typeof delta.reasoning === "string" ? delta.reasoning : "");
+            if (reasoningPiece) {
+                reasoningChars += reasoningPiece.length;
+            }
+
+            const contentPiece =
+                typeof delta.content === "string" ? delta.content : "";
+            if (contentPiece) {
+                rawResponseText += contentPiece;
+            }
+
+            const now = Date.now();
+            const inThinkTag = isInsideOpenThinkTag(rawResponseText);
+            const preview = extractStreamingSummaryPreview(rawResponseText);
+            const phase: "thinking" | "writing" =
+                preview.length > 0
+                    ? "writing"
+                    : reasoningPiece || inThinkTag
+                      ? "thinking"
+                      : lastPhase;
+
+            const phaseChanged = phase !== lastPhase;
+            const shouldThrottleEmit = now - lastEmitAt >= 120;
+
+            if (phaseChanged || (phase === "thinking" && shouldThrottleEmit)) {
+                lastPhase = phase;
+                lastEmitAt = now;
+                opts.onEvent?.({
+                    type: "status",
+                    phase,
+                    model,
+                    provider: credentials.provider,
+                    reasoningChars,
+                    outputChars: preview.length,
+                });
+            }
+
+            if (
+                preview &&
+                preview !== lastEmittedPreview &&
+                (shouldThrottleEmit || phaseChanged)
+            ) {
+                lastEmittedPreview = preview;
+                lastEmitAt = now;
+                opts.onEvent?.({
+                    type: "delta",
+                    preview,
+                    outputChars: preview.length,
+                });
+            }
+        }
+
+        const finalPreview = extractStreamingSummaryPreview(rawResponseText);
+        if (finalPreview && finalPreview !== lastEmittedPreview) {
+            opts.onEvent?.({
+                type: "delta",
+                preview: finalPreview,
+                outputChars: finalPreview.length,
+            });
+        }
+
+        opts.onEvent?.({
+            type: "status",
+            phase: "saving",
+            model,
+            provider: credentials.provider,
+            reasoningChars,
+            outputChars: finalPreview.length,
+        });
+    } else {
+        const response = await openai.chat.completions.create(
+            completionParams,
+            opts.signal ? { signal: opts.signal } : undefined,
+        );
+        const choice = response.choices[0];
+        finishReason = choice?.finish_reason;
+        rawResponseText = choice?.message?.content || "";
+    }
+
+    const rawContent = stripReasoningTags(rawResponseText.trim());
 
     if (!rawContent) {
         const message =
-            choice?.finish_reason === "length"
+            finishReason === "length"
                 ? "The AI model ran out of output tokens before writing the summary. Try again or use a shorter template."
                 : "The AI provider returned an empty summary. Please try again.";
         throw new AppError(ErrorCode.UPSTREAM_BAD_RESPONSE, message, 502);

@@ -35,6 +35,7 @@ import { StatusLine } from "@/components/ui/status-dot";
 import type {
     SummaryError,
     SummaryNote,
+    SummaryStreamProgress,
 } from "@/hooks/use-transcription-summary";
 import {
     downloadTextFile,
@@ -42,6 +43,7 @@ import {
     sanitizeExportFilename,
     serializeMindMapSvg,
 } from "@/lib/mindmap/export";
+import { formatStreamStatusLabel } from "@/lib/summary/stream-events";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +61,7 @@ interface RecordingMindMapTabProps {
     hasTranscript: boolean;
     mindMap: SummaryNote | null;
     isGenerating: boolean;
+    streamProgress?: SummaryStreamProgress | null;
     error: SummaryError | null;
     providerState: SummaryProviderState;
     onGenerate: () => void;
@@ -76,6 +79,7 @@ export function RecordingMindMapTab({
     hasTranscript,
     mindMap,
     isGenerating,
+    streamProgress = null,
     error,
     providerState,
     onGenerate,
@@ -230,9 +234,16 @@ export function RecordingMindMapTab({
 
     if (isGenerating && !mindMap) {
         return (
-            <StatusLine tone="working" className="text-ui text-subtle">
-                Generating mind map…
-            </StatusLine>
+            <div className="flex flex-col gap-3">
+                <StatusLine tone="working" className="text-ui text-subtle">
+                    {formatStreamStatusLabel(streamProgress, "mindmap")}
+                </StatusLine>
+                {streamProgress?.preview ? (
+                    <pre className="squircle max-h-64 overflow-auto rounded-[var(--radius-control)] border border-border bg-surface/50 p-3 font-mono text-xs whitespace-pre-wrap text-foreground/85">
+                        {streamProgress.preview}
+                    </pre>
+                ) : null}
+            </div>
         );
     }
 
@@ -451,7 +462,7 @@ export function RecordingMindMapTab({
 
             {isGenerating ? (
                 <StatusLine tone="working" className="text-ui text-subtle">
-                    Generating mind map…
+                    {formatStreamStatusLabel(streamProgress, "mindmap")}
                 </StatusLine>
             ) : null}
 

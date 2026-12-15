@@ -19,9 +19,14 @@ import {
     shouldApplyFetchedSummary,
     shouldApplySummaryToView,
 } from "@/lib/summary/job-scope";
+import {
+    readSummarySseStream,
+    type SummaryStreamProgress,
+} from "@/lib/summary/stream-events";
 import { toast } from "@/lib/toast";
 
 export type { SummaryPromptOption } from "@/hooks/use-summary-prompts";
+export type { SummaryStreamProgress } from "@/lib/summary/stream-events";
 
 export interface SummaryNote {
     id: string;
@@ -174,6 +179,9 @@ export function useTranscriptionSummary({
     const [activePresetByRecording, setActivePresetByRecording] = useState<
         Map<string, string>
     >(() => new Map());
+    const [streamProgressByRecording, setStreamProgressByRecording] = useState<
+        Map<string, SummaryStreamProgress>
+    >(() => new Map());
     const summarizingIdsRef = useRef(summarizingIds);
     const isSummarizingAny = isSummarizingForView(recordingId, summarizingIds);
     const activeJobPreset = recordingId
@@ -182,6 +190,11 @@ export function useTranscriptionSummary({
     const isGeneratingMindMap =
         isSummarizingAny && activeJobPreset === MIND_MAP_PROMPT_ID;
     const isSummarizing = isSummarizingAny && !isGeneratingMindMap;
+    const activeStreamProgress = recordingId
+        ? (streamProgressByRecording.get(recordingId) ?? null)
+        : null;
+    const summaryStream = isSummarizing ? activeStreamProgress : null;
+    const mindMapStream = isGeneratingMindMap ? activeStreamProgress : null;
     const [errorState, setErrorState] = useState<
         (SummaryError & { recordingId: string }) | null
     >(null);
@@ -337,17 +350,30 @@ export function useTranscriptionSummary({
                 next.set(targetId, preset);
                 return next;
             });
+            setStreamProgressByRecording((prev) => {
+                const next = new Map(prev);
+                next.set(targetId, {
+                    phase: "preparing",
+                    preview: "",
+                    reasoningChars: 0,
+                    outputChars: 0,
+                });
+                return next;
+            });
             try {
                 const response = await fetch(
                     `/api/recordings/${targetId}/summary`,
                     {
                         method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ preset }),
+                        headers: {
+                            "Content-Type": "application/json",
+                            Accept: "text/event-stream, application/json",
+                        },
+                        body: JSON.stringify({ preset, stream: true }),
                     },
                 );
-                if (response.ok) {
-                    const data = (await response.json()) as SummaryData;
+
+                const applySuccess = (data: SummaryData) => {
                     onSummaryChangeRef.current?.();
                     if (postIsCurrent()) {
                         fetchGenerationRef.current += 1;
@@ -399,21 +425,102 @@ export function useTranscriptionSummary({
                             );
                         }
                     }
-                } else {
-                    const error = await response.json().catch(() => ({}));
+                };
+
+                const applyFailure = (code: string, message: string) => {
                     if (postIsCurrent()) {
-                        const message =
-                            error.error || "Summary generation failed";
                         setErrorState({
                             recordingId: targetId,
-                            code:
-                                typeof error.code === "string"
-                                    ? error.code
-                                    : "UNKNOWN_ERROR",
+                            code,
                             message,
                         });
                         toast.error(message);
                     }
+                };
+
+                if (response.ok) {
+                    const contentType =
+                        response.headers.get("content-type") ?? "";
+                    if (contentType.includes("text/event-stream")) {
+                        let doneData: SummaryData | null = null;
+                        let streamError: {
+                            code: string;
+                            message: string;
+                        } | null = null;
+
+                        await readSummarySseStream(response, (event) => {
+                            if (event.type === "status") {
+                                setStreamProgressByRecording((prev) => {
+                                    const current = prev.get(targetId);
+                                    const next = new Map(prev);
+                                    next.set(targetId, {
+                                        phase: event.phase,
+                                        preview: current?.preview ?? "",
+                                        model: event.model ?? current?.model,
+                                        provider:
+                                            event.provider ?? current?.provider,
+                                        reasoningChars:
+                                            event.reasoningChars ??
+                                            current?.reasoningChars ??
+                                            0,
+                                        outputChars:
+                                            event.outputChars ??
+                                            current?.outputChars ??
+                                            0,
+                                    });
+                                    return next;
+                                });
+                            } else if (event.type === "delta") {
+                                setStreamProgressByRecording((prev) => {
+                                    const current = prev.get(targetId);
+                                    const next = new Map(prev);
+                                    next.set(targetId, {
+                                        phase: "writing",
+                                        preview: event.preview,
+                                        model: current?.model,
+                                        provider: current?.provider,
+                                        reasoningChars:
+                                            current?.reasoningChars ?? 0,
+                                        outputChars: event.outputChars,
+                                    });
+                                    return next;
+                                });
+                            } else if (event.type === "done") {
+                                doneData = event.result;
+                            } else if (event.type === "error") {
+                                streamError = {
+                                    code: event.code || "UNKNOWN_ERROR",
+                                    message:
+                                        event.message ||
+                                        "Summary generation failed",
+                                };
+                            }
+                        });
+
+                        if (doneData) {
+                            applySuccess(doneData);
+                        } else if (streamError) {
+                            const err: { code: string; message: string } =
+                                streamError;
+                            applyFailure(err.code, err.message);
+                        } else {
+                            applyFailure(
+                                "UPSTREAM_BAD_RESPONSE",
+                                "The summary stream ended unexpectedly. Please try again.",
+                            );
+                        }
+                    } else {
+                        const data = (await response.json()) as SummaryData;
+                        applySuccess(data);
+                    }
+                } else {
+                    const error = await response.json().catch(() => ({}));
+                    applyFailure(
+                        typeof error.code === "string"
+                            ? error.code
+                            : "UNKNOWN_ERROR",
+                        error.error || "Summary generation failed",
+                    );
                 }
             } catch {
                 if (postIsCurrent()) {
@@ -435,6 +542,12 @@ export function useTranscriptionSummary({
                 );
                 setSummarizingIds(summarizingIdsRef.current);
                 setActivePresetByRecording((prev) => {
+                    if (!prev.has(targetId)) return prev;
+                    const next = new Map(prev);
+                    next.delete(targetId);
+                    return next;
+                });
+                setStreamProgressByRecording((prev) => {
                     if (!prev.has(targetId)) return prev;
                     const next = new Map(prev);
                     next.delete(targetId);
@@ -570,6 +683,8 @@ export function useTranscriptionSummary({
         summaryLoadStatus,
         retrySummaryLoad,
         isSummarizing,
+        summaryStream,
+        mindMapStream,
         summarizingIds,
         summaryExpanded,
         setSummaryExpanded,
