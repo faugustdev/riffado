@@ -11,6 +11,7 @@ import {
     isLocalPreset,
     PROVIDER_PRESETS,
 } from "@/lib/ai/provider-presets";
+import { translateMessage, type UiLocale } from "@/lib/i18n/messages";
 import { splitAudioExtension } from "@/lib/recordings/filename";
 
 /**
@@ -55,39 +56,57 @@ export function formatSpokenDuration(ms: number): string {
  */
 export function transcriptOriginLabel(
     transcript: RecordingTranscript | undefined,
+    locale: UiLocale = "en",
 ): string | null {
     if (!transcript?.text) return null;
-    if (transcript.source === "plaud") return "Imported from Plaud";
-    if (transcript.source === "mixed") return "Edited transcript";
+    if (transcript.source === "plaud") {
+        return translateMessage(locale, "transcript.originPlaud");
+    }
+    if (transcript.source === "mixed") {
+        return translateMessage(locale, "transcript.originEdited");
+    }
     if (
         transcript.transcriptionType === "browser" ||
         transcript.provider === "browser"
     ) {
-        return "Transcribed in your browser";
+        return translateMessage(locale, "transcript.originBrowser");
     }
     const provider = transcript.provider;
     if (!provider) return null;
-    if (provider === "mynah") return "Transcribed with Mynah";
-    if (isLocalPreset(provider)) return "Transcribed on your server";
+    if (provider === "mynah") {
+        return translateMessage(locale, "transcript.originMynah");
+    }
+    if (isLocalPreset(provider)) {
+        return translateMessage(locale, "transcript.originServer");
+    }
     const preset = findPreset(provider);
     if (preset && preset.name !== "Custom") {
-        return `Transcribed with ${preset.name}`;
+        return translateMessage(locale, "transcript.originProvider", {
+            name: preset.name,
+        });
     }
-    return "Transcribed with your provider";
+    return translateMessage(locale, "transcript.originCustom");
 }
 
 /** Short label for a transcript source in the source switcher. */
-export function transcriptSourceLabel(source: string): string {
-    if (source === "plaud") return "Plaud";
-    if (source === "mixed") return "Edited";
-    return "Your provider";
+export function transcriptSourceLabel(
+    source: string,
+    locale: UiLocale = "en",
+): string {
+    if (source === "plaud")
+        return translateMessage(locale, "transcript.sourcePlaud");
+    if (source === "mixed")
+        return translateMessage(locale, "transcript.sourceEdited");
+    return translateMessage(locale, "transcript.sourceProvider");
 }
 
-/** "English" for "en"; falls back to the code when unknown. */
-export function languageName(code: string): string {
+/** "English" / "Inglés" for "en" in the UI locale; falls back to the code when unknown. */
+export function languageName(code: string, locale: UiLocale = "en"): string {
     try {
-        const names = new Intl.DisplayNames(["en"], { type: "language" });
-        return names.of(code) ?? code;
+        const names = new Intl.DisplayNames([locale], { type: "language" });
+        const name = names.of(code);
+        if (!name) return code;
+        return name.charAt(0).toUpperCase() + name.slice(1);
     } catch {
         return code;
     }

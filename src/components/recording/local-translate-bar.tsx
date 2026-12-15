@@ -2,6 +2,7 @@
 
 import { ArrowLeftRight, Languages, Loader2, X } from "lucide-react";
 import { useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import {
     type BrowserTranslateProgress,
@@ -26,20 +27,28 @@ interface LocalTranslateBarProps {
     className?: string;
 }
 
-function progressLabel(progress: BrowserTranslateProgress): string {
+type Translate = ReturnType<typeof useI18n>["t"];
+
+function progressLabel(
+    progress: BrowserTranslateProgress,
+    t: Translate,
+): string {
     if (progress.status === "loading-model") {
         return typeof progress.progress === "number" && progress.progress > 0
-            ? `Loading model (${progress.progress}%)…`
-            : "Loading translation model…";
+            ? t("localTranslate.loadingModelPct", { pct: progress.progress })
+            : t("localTranslate.loadingModel");
     }
     if (
         progress.currentChunk &&
         progress.totalChunks &&
         progress.totalChunks > 1
     ) {
-        return `Translating ${progress.currentChunk}/${progress.totalChunks}…`;
+        return t("localTranslate.chunk", {
+            current: progress.currentChunk,
+            total: progress.totalChunks,
+        });
     }
-    return "Translating…";
+    return t("localTranslate.translating");
 }
 
 /**
@@ -61,6 +70,7 @@ export function LocalTranslateBar({
     onClearTranslation,
     className,
 }: LocalTranslateBarProps) {
+    const { t, locale } = useI18n();
     const [open, setOpen] = useState(false);
     const isBusy = progress !== null;
     const isExpanded = open || isBusy || hasTranslation;
@@ -81,10 +91,10 @@ export function LocalTranslateBar({
                 size="compact"
                 onClick={() => setOpen(true)}
                 className={className}
-                title="Translate offline in your browser with Firefox Translations (Bergamot WASM, $0)"
+                title={t("localTranslate.collapsedTooltip")}
             >
                 <Languages className="size-3.5" />
-                Translate (local)
+                {t("localTranslate.collapsed")}
             </Button>
         );
     }
@@ -101,7 +111,7 @@ export function LocalTranslateBar({
                 className="size-3.5 shrink-0 text-muted-foreground"
             />
             <select
-                aria-label="Source language"
+                aria-label={t("localTranslate.sourceAria")}
                 value={fromLang}
                 disabled={isBusy}
                 onChange={(e) => onFromLangChange(e.target.value)}
@@ -109,7 +119,7 @@ export function LocalTranslateBar({
             >
                 {LOCAL_TRANSLATION_LANGUAGES.map((lang) => (
                     <option key={lang.code} value={lang.code}>
-                        {lang.label}
+                        {translationLanguageLabel(lang.code, locale)}
                     </option>
                 ))}
             </select>
@@ -117,14 +127,14 @@ export function LocalTranslateBar({
                 type="button"
                 onClick={handleSwap}
                 disabled={isBusy}
-                aria-label="Swap languages"
-                title="Swap source and target languages"
+                aria-label={t("localTranslate.swapAria")}
+                title={t("localTranslate.swapTitle")}
                 className="inline-flex size-7 items-center justify-center rounded-[var(--radius-small)] text-muted-foreground transition-colors hover:bg-accent hover:text-strong disabled:opacity-50"
             >
                 <ArrowLeftRight className="size-3.5" />
             </button>
             <select
-                aria-label="Target language"
+                aria-label={t("localTranslate.targetAria")}
                 value={toLang}
                 disabled={isBusy}
                 onChange={(e) => onToLangChange(e.target.value)}
@@ -132,7 +142,7 @@ export function LocalTranslateBar({
             >
                 {LOCAL_TRANSLATION_LANGUAGES.map((lang) => (
                     <option key={lang.code} value={lang.code}>
-                        {lang.label}
+                        {translationLanguageLabel(lang.code, locale)}
                     </option>
                 ))}
             </select>
@@ -148,16 +158,16 @@ export function LocalTranslateBar({
                 {isBusy ? (
                     <>
                         <Loader2 className="size-3.5 animate-spin" />
-                        {progressLabel(progress)}
+                        {progressLabel(progress, t)}
                     </>
                 ) : (
-                    "Translate"
+                    t("localTranslate.translate")
                 )}
             </Button>
 
             {hasTranslation && !isBusy ? (
                 <fieldset
-                    aria-label="Translation view"
+                    aria-label={t("localTranslate.viewAria")}
                     className="m-0 inline-flex items-center rounded-[var(--radius-small)] border border-border bg-background p-0.5"
                 >
                     <button
@@ -170,7 +180,7 @@ export function LocalTranslateBar({
                                 : "text-muted-foreground hover:text-strong",
                         )}
                     >
-                        Original
+                        {t("localTranslate.original")}
                     </button>
                     <button
                         type="button"
@@ -182,7 +192,8 @@ export function LocalTranslateBar({
                                 : "text-muted-foreground hover:text-strong",
                         )}
                     >
-                        {translatedLabel || translationLanguageLabel(toLang)}
+                        {translatedLabel ||
+                            translationLanguageLabel(toLang, locale)}
                     </button>
                 </fieldset>
             ) : null}
@@ -194,7 +205,7 @@ export function LocalTranslateBar({
                         onClearTranslation();
                         setOpen(false);
                     }}
-                    aria-label="Close local translation"
+                    aria-label={t("localTranslate.closeAria")}
                     className="ml-auto inline-flex size-6 items-center justify-center rounded-[var(--radius-small)] text-muted-foreground transition-colors hover:bg-accent hover:text-strong"
                 >
                     <X className="size-3.5" />

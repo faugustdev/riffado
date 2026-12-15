@@ -127,7 +127,7 @@ export function RecordingView({
     className,
 }: RecordingViewProps) {
     const confirm = useConfirm();
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const [activeSource, setActiveSource] = useState<string | undefined>();
     const [transcriptPatch, setTranscriptPatch] = useState<{
         recordingId: string;
@@ -309,7 +309,7 @@ export function RecordingView({
         >
             <RecordingTopBar
                 title={displayTitle(recording.filename)}
-                origin={transcriptOriginLabel(active)}
+                origin={transcriptOriginLabel(active, locale)}
                 back={back}
                 actions={{
                     recordingId: recording.id,

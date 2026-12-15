@@ -295,6 +295,7 @@ export function RecordingOverviewTab({
                                     activeTranslation
                                         ? translationLanguageLabel(
                                               activeTranslation.toLang,
+                                              locale,
                                           )
                                         : null
                                 }
@@ -356,6 +357,7 @@ export function RecordingOverviewTab({
                                 ? ` · ${t("overview.translatedLocally", {
                                       lang: translationLanguageLabel(
                                           activeTranslation.toLang,
+                                          locale,
                                       ),
                                   })}`
                                 : ""}

@@ -1,4 +1,5 @@
 import { hasPair, type ProgressInfo, Translator } from "runonweb/translate";
+import type { UiLocale } from "@/lib/i18n/messages";
 
 export interface LocalTranslationLanguage {
     code: string;
@@ -92,12 +93,24 @@ export function canTranslatePairLocally(from: string, to: string): boolean {
     return hasPair(from, to);
 }
 
-/** Return the display label for a translation language code. */
-export function translationLanguageLabel(code: string): string {
-    return (
-        LOCAL_TRANSLATION_LANGUAGES.find((l) => l.code === code)?.label ??
-        code.toUpperCase()
-    );
+/** Return the display label for a translation language code in the UI locale. */
+export function translationLanguageLabel(
+    code: string,
+    locale: UiLocale = "en",
+): string {
+    const known = LOCAL_TRANSLATION_LANGUAGES.find((l) => l.code === code);
+    if (!known) return code.toUpperCase();
+    if (locale === "en") return known.label;
+    try {
+        const name = new Intl.DisplayNames([locale], { type: "language" }).of(
+            code,
+        );
+        return name
+            ? name.charAt(0).toUpperCase() + name.slice(1)
+            : known.label;
+    } catch {
+        return known.label;
+    }
 }
 
 const HR_RE = /^\s*([-*_])\1{2,}\s*$/;
