@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { Field, FieldInput } from "@/components/ui/field";
 import { toast } from "@/lib/toast";
@@ -34,6 +35,7 @@ export function EmailCodeView({
     onUseConnector,
     defaultEmail,
 }: EmailCodeViewProps) {
+    const { t, locale } = useI18n();
     const [step, setStep] = useState<"email" | "code">("email");
     const [email, setEmail] = useState(defaultEmail ?? "");
     const [code, setCode] = useState("");
@@ -48,7 +50,7 @@ export function EmailCodeView({
         async (isResend: boolean) => {
             const trimmed = email.trim();
             if (!trimmed) {
-                setFieldError("Enter the email you use for Plaud");
+                setFieldError(t("connect.email.emailRequired"));
                 return;
             }
             const now = Date.now();
@@ -57,7 +59,7 @@ export function EmailCodeView({
                     (RESEND_COOLDOWN_MS - (now - lastSentAt)) / 1000,
                 );
                 setFailure({
-                    message: `Wait ${secs}s before sending another code`,
+                    message: t("connect.email.wait", { secs }),
                 });
                 return;
             }
@@ -72,7 +74,7 @@ export function EmailCodeView({
                     setFailure(
                         await failureFromResponse(
                             res,
-                            "Couldn't send the code",
+                            t("connect.email.sendFailed"),
                             "send Plaud verification code",
                         ),
                     );
@@ -86,20 +88,22 @@ export function EmailCodeView({
                 setApiBase(data.apiBase);
                 setLastSentAt(Date.now());
                 setStep("code");
-                if (isResend) toast.success("New code sent");
+                if (isResend) toast.success(t("connect.email.newCodeSent"));
             } catch (err) {
-                setFailure(failureFromError(err, "Couldn't send the code"));
+                setFailure(
+                    failureFromError(err, t("connect.email.sendFailed")),
+                );
             } finally {
                 setIsLoading(false);
             }
         },
-        [email, lastSentAt],
+        [email, lastSentAt, t],
     );
 
     const verify = useCallback(async () => {
         const trimmed = code.trim();
         if (!trimmed) {
-            setFieldError("Enter the code from the email");
+            setFieldError(t("connect.email.codeRequired"));
             return;
         }
         setFieldError(null);
@@ -116,20 +120,20 @@ export function EmailCodeView({
                 setFailure(
                     await failureFromResponse(
                         res,
-                        "Couldn't verify the code",
+                        t("connect.email.verifyFailed"),
                         "verify Plaud OTP code",
                     ),
                 );
                 return;
             }
-            await announceConnected(res);
+            await announceConnected(res, locale);
             onConnected();
         } catch (err) {
-            setFailure(failureFromError(err, "Couldn't verify the code"));
+            setFailure(failureFromError(err, t("connect.email.verifyFailed")));
         } finally {
             setIsLoading(false);
         }
-    }, [code, otpToken, apiBase, email, onConnected]);
+    }, [code, otpToken, apiBase, email, onConnected, t, locale]);
 
     if (step === "email") {
         return (
@@ -143,8 +147,8 @@ export function EmailCodeView({
             >
                 <Field
                     id="plaud-email"
-                    label="Plaud email"
-                    hint="The email you sign in to plaud.ai with. Plaud sends the code"
+                    label={t("connect.email.emailLabel")}
+                    hint={t("connect.email.emailHint")}
                     error={fieldError}
                 >
                     <FieldInput
@@ -163,14 +167,13 @@ export function EmailCodeView({
                 </Field>
 
                 <p className="text-small text-subtle">
-                    Signed up to Plaud with Google or Apple? The email code may
-                    sign you in to a different, empty Plaud account.{" "}
+                    {t("connect.email.ssoWarning")}{" "}
                     <button
                         type="button"
                         onClick={onUseConnector}
                         className={inlineLinkClass}
                     >
-                        Use Sign in with Plaud instead
+                        {t("connect.email.useSignInInstead")}
                     </button>{" "}
                     <a
                         href={SSO_ISSUE_URL}
@@ -191,7 +194,9 @@ export function EmailCodeView({
                         disabled={isLoading}
                         className="w-full"
                     >
-                        {isLoading ? "Sending code…" : "Send code"}
+                        {isLoading
+                            ? t("connect.email.sending")
+                            : t("connect.email.send")}
                     </Button>
                 </div>
             </form>
@@ -209,15 +214,24 @@ export function EmailCodeView({
         >
             <Field
                 id="plaud-otp"
-                label="Verification code"
+                label={t("connect.email.codeLabel")}
                 hint={
                     <>
-                        Sent to{" "}
+                        {t("connect.email.sentTo")}{" "}
                         <span className="font-medium text-foreground">
                             {email.trim()}
                         </span>
                         {apiBase && (
-                            <> · {plaudRegionFromApiBase(apiBase)} server</>
+                            <>
+                                {" "}
+                                ·{" "}
+                                {t("connect.server.phrase", {
+                                    name: plaudRegionFromApiBase(
+                                        apiBase,
+                                        locale,
+                                    ),
+                                })}
+                            </>
                         )}
                     </>
                 }
@@ -249,7 +263,9 @@ export function EmailCodeView({
                     disabled={isLoading}
                     className="w-full"
                 >
-                    {isLoading ? "Checking code…" : "Connect account"}
+                    {isLoading
+                        ? t("connect.email.checking")
+                        : t("connect.email.connect")}
                 </Button>
                 <div className="flex items-center justify-between text-small text-subtle">
                     <button
@@ -262,7 +278,7 @@ export function EmailCodeView({
                         }}
                         className={inlineLinkClass}
                     >
-                        Use a different email
+                        {t("connect.email.useDifferentEmail")}
                     </button>
                     <button
                         type="button"
@@ -270,7 +286,7 @@ export function EmailCodeView({
                         disabled={isLoading}
                         className={`${inlineLinkClass} disabled:opacity-50`}
                     >
-                        Send a new code
+                        {t("connect.email.sendNew")}
                     </button>
                 </div>
             </div>

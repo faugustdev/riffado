@@ -1,6 +1,7 @@
 "use client";
 
 import { Smartphone } from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 import { SettingsGroup } from "@/components/settings/section-header";
 import type { RecorderDevice } from "@/types/device";
 
@@ -10,11 +11,12 @@ import type { RecorderDevice } from "@/types/device";
  * doesn't get an empty heading.
  */
 export function RecordersList({ devices }: { devices: RecorderDevice[] }) {
+    const { t } = useI18n();
     if (devices.length === 0) return null;
     return (
         <SettingsGroup
-            title="Recorders"
-            description="Found in your Plaud account"
+            title={t("nav.recorders")}
+            description={t("account.recorders.desc")}
         >
             <ul className="flex flex-col divide-y divide-hairline border-y border-hairline">
                 {devices.map((device) => (

@@ -3,6 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import type * as React from "react";
 import { AppLinksLine } from "@/components/app-links";
+import { useI18n } from "@/components/i18n-provider";
 import type { NavItem } from "@/components/settings-nav-config";
 import { LibraryBackLink } from "@/components/settings-nav-sidebar";
 import type { SettingsPage } from "@/types/settings";
@@ -28,13 +29,14 @@ export function SettingsNavMobile({
     onLeave,
     isHosted,
 }: Props) {
+    const { t } = useI18n();
     return (
         <div className="flex flex-col gap-5.5 px-4 pt-5.5 pb-10">
             <LibraryBackLink onNavigate={onLeave} />
             <h1 className="px-0.5 font-display text-plan-title font-semibold text-strong select-none">
-                Settings
+                {t("settings.title")}
             </h1>
-            <nav aria-label="Settings">
+            <nav aria-label={t("settings.title")}>
                 <ul
                     className="flex flex-col divide-y divide-hairline border-y border-hairline"
                     onKeyDown={onNavKeyDown}

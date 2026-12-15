@@ -11,6 +11,7 @@ import {
     UserRound,
     Wrench,
 } from "lucide-react";
+import { translateMessage, type UiLocale } from "@/lib/i18n/messages";
 import type { SettingsPage, SettingsSection } from "@/types/settings";
 
 export type NavItem = {
@@ -109,13 +110,29 @@ const DEV_ITEM: NavItem = {
  * development builds add Developer tools. Keyboard navigation, hash
  * routing and the last-page memory all work on this flat list.
  */
-export function buildSettingsNav(opts: { isHosted: boolean }): NavItem[] {
-    return [
+export function buildSettingsNav(opts: {
+    isHosted: boolean;
+    locale?: UiLocale;
+}): NavItem[] {
+    const locale = opts.locale ?? "en";
+    const items = [
         ...(opts.isHosted ? [PLAN_ITEM] : []),
         ACCOUNT_ITEM,
         ...BASE_ITEMS,
         ...(process.env.NODE_ENV !== "production" ? [DEV_ITEM] : []),
     ];
+    if (locale === "en") return items;
+    return items.map((item) => {
+        const nameKey = `settings.nav.${item.id}` as const;
+        const descKey = `settings.nav.${item.id}Desc` as const;
+        const label = translateMessage(locale, nameKey);
+        return {
+            ...item,
+            name: label,
+            title: label,
+            description: translateMessage(locale, descKey),
+        };
+    });
 }
 
 /**

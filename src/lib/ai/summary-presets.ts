@@ -1,3 +1,9 @@
+import {
+    type MessageKey,
+    translateMessage,
+    type UiLocale,
+} from "@/lib/i18n/messages";
+
 export type SummaryPreset =
     | "general"
     | "meeting-notes"
@@ -11,8 +17,12 @@ export type SummaryPreset =
 
 export interface SummaryPromptConfig {
     id: SummaryPreset;
+    /** English data: persisted as the note title by the server. */
     name: string;
     description: string;
+    /** Dictionary keys for `name` / `description` in the UI locale. */
+    nameKey: MessageKey;
+    descriptionKey: MessageKey;
     prompt: string;
     richMarkdown?: boolean;
 }
@@ -35,6 +45,8 @@ export const SUMMARY_PRESETS: Record<SummaryPreset, SummaryPromptConfig> = {
         id: "general",
         name: "General Summary",
         description: "Concise summary of any audio transcription",
+        nameKey: "transcription.preset.general.name",
+        descriptionKey: "transcription.preset.general.description",
         prompt: `Provide a concise summary of this audio transcription. Then extract key points and action items if any exist.
 
 Respond in the following JSON format (no markdown, no code fences):
@@ -54,6 +66,8 @@ Transcription:
         name: "Meeting Notes",
         description:
             "Structured meeting summary with attendees, decisions, and action items",
+        nameKey: "transcription.preset.meetingNotes.name",
+        descriptionKey: "transcription.preset.meetingNotes.description",
         prompt: `Summarize this meeting recording. Include attendees mentioned, decisions made, and action items.
 
 Respond in the following JSON format (no markdown, no code fences):
@@ -72,6 +86,8 @@ Transcription:
         id: "key-points",
         name: "Key Points",
         description: "Extract the key points as a bullet list",
+        nameKey: "overview.keyPoints",
+        descriptionKey: "transcription.preset.keyPoints.description",
         prompt: `Extract the key points from this transcription. Focus on the most important information, facts, and insights.
 
 Respond in the following JSON format (no markdown, no code fences):
@@ -89,6 +105,8 @@ Transcription:
         name: "Action Items",
         description:
             "Extract all action items, tasks, and follow-ups mentioned",
+        nameKey: "overview.actionItems",
+        descriptionKey: "transcription.preset.actionItems.description",
         prompt: `Extract all action items, tasks, and follow-ups mentioned in this transcription. Include who is responsible if mentioned.
 
 Respond in the following JSON format (no markdown, no code fences):
@@ -108,6 +126,8 @@ Transcription:
         name: "Chapters & Timeline",
         description:
             "Chronological chapters with clickable [mm:ss] timestamps and topic summaries",
+        nameKey: "transcription.preset.chaptersTimeline.name",
+        descriptionKey: "transcription.preset.chaptersTimeline.description",
         richMarkdown: true,
         prompt: `Break this audio transcription into chronological chapters with clear section headings, concise executive overview, and clickable timestamps in [mm:ss] format whenever timestamps appear in the transcription.
 
@@ -128,6 +148,8 @@ Transcription:
         name: "Decisions & Risks",
         description:
             "Markdown tables of decisions, owners, open questions, and risks",
+        nameKey: "transcription.preset.decisionsMatrix.name",
+        descriptionKey: "transcription.preset.decisionsMatrix.description",
         richMarkdown: true,
         prompt: `Analyze this recording and extract an executive summary plus Markdown tables for Decisions Made and Risks / Open Questions.
 
@@ -148,6 +170,8 @@ Transcription:
         name: "Lecture / Class Notes",
         description:
             "Structured study guide with concepts, glossary table, examples, and review questions",
+        nameKey: "transcription.preset.lectureNotes.name",
+        descriptionKey: "transcription.preset.lectureNotes.description",
         richMarkdown: true,
         prompt: `Turn this recording into clear, well-structured study notes suitable for review.
 
@@ -168,6 +192,8 @@ Transcription:
         name: "Interview Notes",
         description:
             "Structured interview debrief with themes, notable quotes, and evaluation table",
+        nameKey: "transcription.preset.interviewNotes.name",
+        descriptionKey: "transcription.preset.interviewNotes.description",
         richMarkdown: true,
         prompt: `Summarize this interview or user research conversation into a structured debrief.
 
@@ -188,6 +214,8 @@ Transcription:
         name: "1-on-1 Check-in",
         description:
             "Progress, blockers, feedback, and agreements table from a 1-on-1",
+        nameKey: "transcription.preset.oneOnOne.name",
+        descriptionKey: "transcription.preset.oneOnOne.description",
         richMarkdown: true,
         prompt: `Create structured 1-on-1 check-in notes covering progress, blockers, feedback, and agreements.
 
@@ -216,8 +244,25 @@ export function getDefaultSummaryPromptConfig(): SummaryPromptConfiguration {
     };
 }
 
+/** A built-in preset's name in the UI locale. */
+export function summaryPresetName(
+    id: SummaryPreset,
+    locale: UiLocale = "en",
+): string {
+    return translateMessage(locale, SUMMARY_PRESETS[id].nameKey);
+}
+
+/** A built-in preset's description in the UI locale. */
+export function summaryPresetDescription(
+    id: SummaryPreset,
+    locale: UiLocale = "en",
+): string {
+    return translateMessage(locale, SUMMARY_PRESETS[id].descriptionKey);
+}
+
 export function getAllSummaryPrompts(
     config: SummaryPromptConfiguration,
+    locale: UiLocale = "en",
 ): Array<{
     id: string;
     name: string;
@@ -227,8 +272,8 @@ export function getAllSummaryPrompts(
 }> {
     const presets = Object.values(SUMMARY_PRESETS).map((p) => ({
         id: p.id,
-        name: p.name,
-        description: p.description,
+        name: summaryPresetName(p.id, locale),
+        description: summaryPresetDescription(p.id, locale),
         prompt: p.prompt,
         isPreset: true,
     }));
@@ -236,7 +281,10 @@ export function getAllSummaryPrompts(
     const customs = config.customPrompts.map((p) => ({
         id: p.id,
         name: p.name,
-        description: "Custom prompt",
+        description: translateMessage(
+            locale,
+            "transcription.promptDialog.customDescription",
+        ),
         prompt: p.prompt,
         isPreset: false,
     }));
@@ -336,20 +384,31 @@ export function getSummaryPromptById(
     return custom?.prompt || null;
 }
 
+/** True for ids Riffado names itself: the built-in presets, the mind map and the Plaud import. */
+export function isBuiltInSummaryPrompt(id: string): boolean {
+    return id === MIND_MAP_PROMPT_ID || id === "plaud" || id in SUMMARY_PRESETS;
+}
+
 /** Human-readable tab label for a preset id or custom prompt id. */
 export function getSummaryPromptLabel(
     id: string | null | undefined,
     config?: SummaryPromptConfiguration,
+    locale: UiLocale = "en",
 ): string {
-    if (!id) return "Summary";
-    if (id === MIND_MAP_PROMPT_ID) return "Mind Map";
-    if (id === "plaud") return "Plaud Summary";
+    if (!id)
+        return translateMessage(locale, "transcription.preset.summaryLabel");
+    if (id === MIND_MAP_PROMPT_ID) {
+        return translateMessage(locale, "recording.tabMindMap");
+    }
+    if (id === "plaud") {
+        return translateMessage(locale, "transcription.preset.plaudSummary");
+    }
     if (id in SUMMARY_PRESETS) {
-        return SUMMARY_PRESETS[id as SummaryPreset].name;
+        return summaryPresetName(id as SummaryPreset, locale);
     }
     const custom = config?.customPrompts.find((p) => p.id === id);
     if (custom?.name) return custom.name;
-    return "Summary";
+    return translateMessage(locale, "transcription.preset.summaryLabel");
 }
 
 /** True when a preset expects rich Markdown formatting inside its summary field. */

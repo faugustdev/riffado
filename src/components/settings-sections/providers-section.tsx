@@ -3,6 +3,7 @@
 import { Info, KeyRound, Monitor, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useI18n } from "@/components/i18n-provider";
 import { AddProviderDialog } from "@/components/settings/add-provider-dialog";
 import { EditProviderDialog } from "@/components/settings/edit-provider-dialog";
 import { OptionCard, OptionCardGroup } from "@/components/settings/option-card";
@@ -76,6 +77,7 @@ export function ProvidersSection({
     onRetry,
     isHosted = false,
 }: ProvidersSectionProps) {
+    const { t } = useI18n();
     const confirm = useConfirm();
     const [isAddProviderOpen, setIsAddProviderOpen] = useState(false);
     const [isEditProviderOpen, setIsEditProviderOpen] = useState(false);
@@ -88,7 +90,7 @@ export function ProvidersSection({
         try {
             onProvidersChange(await fetchProviders());
         } catch {
-            toast.error("Failed to refresh providers");
+            toast.error(t("providers.section.refreshFailed"));
         }
     };
 
@@ -117,7 +119,7 @@ export function ProvidersSection({
                 toast.error(
                     e instanceof Error
                         ? e.message
-                        : "Failed to update provider",
+                        : t("providers.section.updateFailed"),
                 );
             }
         })();
@@ -125,11 +127,10 @@ export function ProvidersSection({
 
     const handleDelete = (id: string) => {
         void confirm({
-            title: "Delete this provider?",
-            description:
-                "Its API key will be removed from this account. Recordings transcribed or summarized through it keep their data, but you'll need to re-add the provider to use it again.",
-            confirmLabel: "Delete",
-            pendingLabel: "Deleting…",
+            title: t("providers.section.deleteTitle"),
+            description: t("providers.section.deleteBody"),
+            confirmLabel: t("providers.section.deleteConfirm"),
+            pendingLabel: t("recording.delete.deleting"),
             destructive: true,
             onConfirm: async () => {
                 setDeletingId(id);
@@ -142,9 +143,11 @@ export function ProvidersSection({
                         const error = (await response.json()) as {
                             error?: string;
                         };
-                        throw new Error(error.error || "Failed to delete");
+                        throw new Error(
+                            error.error || t("providers.section.deleteFailed"),
+                        );
                     }
-                    toast.success("Provider deleted successfully");
+                    toast.success(t("providers.section.deleted"));
                     await refreshProviders();
                 } finally {
                     setDeletingId(null);
@@ -159,8 +162,8 @@ export function ProvidersSection({
     return (
         <>
             <SettingsGroup
-                title="Providers"
-                description="Shared by transcription and summaries"
+                title={t("providers.section.title")}
+                description={t("providers.section.description")}
                 action={
                     <Button
                         variant="ink"
@@ -168,14 +171,14 @@ export function ProvidersSection({
                         onClick={() => setIsAddProviderOpen(true)}
                     >
                         <Plus />
-                        Add provider
+                        {t("providers.section.add")}
                     </Button>
                 }
             >
                 {providers === null &&
                     (loadFailed ? (
                         <SettingsCard
-                            title="Couldn't load your AI providers."
+                            title={t("providers.section.loadFailed")}
                             action={
                                 onRetry && (
                                     <Button
@@ -183,7 +186,7 @@ export function ProvidersSection({
                                         size="compact"
                                         onClick={onRetry}
                                     >
-                                        Try again
+                                        {t("overview.tryAgain")}
                                     </Button>
                                 )
                             }
@@ -194,14 +197,14 @@ export function ProvidersSection({
 
                 {providers !== null && credentials.length === 0 && (
                     <SettingsCard
-                        title="No providers yet"
-                        description="Add one to write summaries and titles. Any OpenAI-compatible service works, or a model on your own server"
+                        title={t("providers.section.emptyTitle")}
+                        description={t("providers.section.emptyDescription")}
                     />
                 )}
 
                 {credentials.length > 0 && (
                     <OptionCardGroup
-                        label="Provider for summaries and titles"
+                        label={t("providers.section.groupLabel")}
                         value={selectedId}
                         onValueChange={handleSelectForSummaries}
                     >
@@ -211,9 +214,13 @@ export function ProvidersSection({
                             );
                             const details = [
                                 providerSummaryLine(provider),
-                                canSummarize ? null : "Transcribes only",
+                                canSummarize
+                                    ? null
+                                    : t("providers.section.transcribesOnly"),
                                 provider.isDefaultTranscription
-                                    ? "Used for transcription"
+                                    ? t(
+                                          "providers.section.usedForTranscription",
+                                      )
                                     : null,
                             ]
                                 .filter(Boolean)
@@ -240,7 +247,10 @@ export function ProvidersSection({
                                                 onClick={() =>
                                                     handleEdit(provider)
                                                 }
-                                                aria-label={`Edit ${provider.provider}`}
+                                                aria-label={t(
+                                                    "providers.section.editAria",
+                                                    { name: provider.provider },
+                                                )}
                                             >
                                                 <Pencil />
                                             </Button>
@@ -253,7 +263,10 @@ export function ProvidersSection({
                                                 disabled={
                                                     deletingId === provider.id
                                                 }
-                                                aria-label={`Delete ${provider.provider}`}
+                                                aria-label={t(
+                                                    "providers.section.deleteAria",
+                                                    { name: provider.provider },
+                                                )}
                                             >
                                                 <Trash2 />
                                             </Button>
@@ -272,11 +285,10 @@ export function ProvidersSection({
                     />
                     <div className="flex flex-col gap-0.75">
                         <p className="text-ui font-semibold text-strong">
-                            What gets sent
+                            {t("providers.section.whatGetsSentTitle")}
                         </p>
                         <p className="text-ui leading-5 text-subtle">
-                            For summaries and titles, only transcript text,
-                            never audio. It goes to the provider selected above.
+                            {t("providers.section.whatGetsSentBody")}
                         </p>
                     </div>
                 </div>
@@ -309,11 +321,12 @@ export function ProvidersSection({
 }
 
 function ProvidersListSkeleton() {
+    const { t } = useI18n();
     return (
         <output
             className="flex flex-col gap-3"
             aria-busy="true"
-            aria-label="Loading providers"
+            aria-label={t("providers.section.loadingAria")}
         >
             <div className="squircle h-21 animate-pulse rounded-[var(--radius-card)] border border-border bg-surface" />
             <div className="squircle h-21 animate-pulse rounded-[var(--radius-card)] border border-border bg-surface" />

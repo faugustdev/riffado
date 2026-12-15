@@ -2,6 +2,7 @@
 
 import { ChevronRight, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import {
     DialogHeading,
     dialogInputClass,
@@ -32,6 +33,7 @@ import {
     type TranscriptionStyle,
 } from "@/lib/ai/provider-presets";
 import { parseApiError } from "@/lib/api-errors";
+import type { MessageKey } from "@/lib/i18n/messages";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -57,11 +59,9 @@ interface FormErrors {
     form?: string;
 }
 
-const PRESET_ADDRESS_HINTS: Record<string, string> = {
-    "Zhipu GLM":
-        "Global: api.z.ai/api/paas/v4 · China: open.bigmodel.cn/api/paas/v4",
-    "Xiaomi MiMo":
-        "Token Plan: token-plan-sgp / token-plan-ams / token-plan-cn.xiaomimimo.com/v1, or api.xiaomimimo.com/v1",
+const PRESET_ADDRESS_HINTS: Record<string, MessageKey> = {
+    "Zhipu GLM": "providers.add.hintZhipu",
+    "Xiaomi MiMo": "providers.add.hintMimo",
 };
 
 /**
@@ -77,6 +77,7 @@ export function AddProviderDialog({
     isHosted = false,
     providers = [],
 }: AddProviderDialogProps) {
+    const { t } = useI18n();
     const [presetName, setPresetName] = useState<string | null>(null);
     const [lastPreset, setLastPreset] = useState<string | null>(null);
     const [apiKey, setApiKey] = useState("");
@@ -116,19 +117,24 @@ export function AddProviderDialog({
     const preset = presetName ? findPreset(presetName) : undefined;
     const isCustom = presetName === CUSTOM_PRESET;
     const isLocal = presetName ? isLocalPreset(presetName) : false;
-    const displayName = isCustom ? "service" : (presetName ?? "");
+    const displayName = isCustom
+        ? t("providers.add.serviceWord")
+        : (presetName ?? "");
+    const addressHintKey = presetName
+        ? PRESET_ADDRESS_HINTS[presetName]
+        : undefined;
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!presetName) return;
         const found: FormErrors = {};
         if (isCustom && !baseUrl.trim()) {
-            found.baseUrl = "Enter the service's address";
+            found.baseUrl = t("providers.add.addressRequired");
         }
         if (!apiKey.trim()) {
             found.apiKey = isCustom
-                ? "Paste the service's key"
-                : `Paste a key from your ${presetName} account`;
+                ? t("providers.add.serviceKeyRequired")
+                : t("providers.add.pasteKeyFrom", { name: presetName });
         }
         if (found.apiKey || found.baseUrl) {
             setErrors(found);
@@ -165,15 +171,22 @@ export function AddProviderDialog({
                 else if (field === "apiKey") setErrors({ apiKey: body.error });
                 else if (field === "transcriptionStyle") {
                     setErrors({ transcriptionStyle: body.error });
-                } else setErrors({ form: body.error || "Couldn't add it" });
+                } else
+                    setErrors({
+                        form: body.error || t("providers.add.couldNotAdd"),
+                    });
                 return;
             }
-            toast.success(isCustom ? "Service added" : `${presetName} added`);
+            toast.success(
+                isCustom
+                    ? t("providers.add.serviceAdded")
+                    : t("providers.add.presetAdded", { name: presetName }),
+            );
             onSuccess();
             onOpenChange(false);
         } catch {
             setErrors({
-                form: "Couldn't reach Riffado. Check your connection, then try again",
+                form: t("providers.form.unreachable"),
             });
         } finally {
             setSaving(false);
@@ -188,19 +201,19 @@ export function AddProviderDialog({
                 {presetName === null ? (
                     <>
                         <DialogHeading
-                            title="Add a provider"
-                            description="Transcribe or write summaries with your own key"
+                            title={t("transcript.addProvider")}
+                            description={t("providers.add.description")}
                         />
                         <div className="flex flex-col gap-5">
                             <PresetGroup
-                                label="Cloud services"
+                                label={t("providers.add.cloudServices")}
                                 presets={groups.cloud}
                                 onChoose={choose}
                                 focusName={lastPreset}
                             />
                             {groups.local.length > 0 && (
                                 <PresetGroup
-                                    label="On your server"
+                                    label={t("providers.add.onYourServer")}
                                     presets={groups.local}
                                     onChoose={choose}
                                     focusName={lastPreset}
@@ -225,27 +238,33 @@ export function AddProviderDialog({
                         <DialogHeading
                             title={
                                 isCustom
-                                    ? "Add another service"
-                                    : `Add ${presetName}`
+                                    ? t("providers.add.anotherTitle")
+                                    : t("providers.add.presetTitle", {
+                                          name: presetName,
+                                      })
                             }
                             description={
                                 isCustom
-                                    ? "Any service with an OpenAI-compatible address"
+                                    ? t("providers.add.anotherDescription")
                                     : isLocal
-                                      ? `A model running in ${presetName} on your server`
-                                      : `Paste a key from your ${presetName} account`
+                                      ? t("providers.add.localDescription", {
+                                            name: presetName,
+                                        })
+                                      : t("providers.add.pasteKeyFrom", {
+                                            name: presetName,
+                                        })
                             }
                             onBack={() => setPresetName(null)}
-                            backLabel="Choose another provider"
+                            backLabel={t("providers.add.back")}
                         />
 
                         {isCustom && (
                             <Field
-                                label="Address"
+                                label={t("providers.form.address")}
                                 error={errors.baseUrl}
                                 hint={
                                     isHosted
-                                        ? "The hosted app can only reach public addresses"
+                                        ? t("providers.add.hostedAddressHint")
                                         : undefined
                                 }
                             >
@@ -274,11 +293,11 @@ export function AddProviderDialog({
                         )}
 
                         <Field
-                            label="API key"
+                            label={t("providers.form.apiKey")}
                             error={errors.apiKey}
                             hint={
                                 isLocal
-                                    ? "Any text works if your server doesn't check keys"
+                                    ? t("providers.add.localKeyHint")
                                     : undefined
                             }
                         >
@@ -315,8 +334,10 @@ export function AddProviderDialog({
                                 disabled={saving}
                                 hint={
                                     isHosted
-                                        ? "The hosted app can only reach public addresses"
-                                        : PRESET_ADDRESS_HINTS[presetName]
+                                        ? t("providers.add.hostedAddressHint")
+                                        : addressHintKey
+                                          ? t(addressHintKey)
+                                          : undefined
                                 }
                             />
                         )}
@@ -344,8 +365,8 @@ export function AddProviderDialog({
                             error={errors.model}
                             label={
                                 supportsEnhancement(presetName)
-                                    ? "Transcription model"
-                                    : "Model"
+                                    ? t("providers.add.transcriptionModel")
+                                    : t("providers.form.model")
                             }
                         />
 
@@ -388,7 +409,7 @@ export function AddProviderDialog({
                                 onClick={() => onOpenChange(false)}
                                 disabled={saving}
                             >
-                                Cancel
+                                {t("providers.form.cancel")}
                             </Button>
                             <Button
                                 type="submit"
@@ -396,7 +417,11 @@ export function AddProviderDialog({
                                 size="dialog"
                                 disabled={saving}
                             >
-                                {saving ? "Adding…" : `Add ${displayName}`}
+                                {saving
+                                    ? t("providers.add.adding")
+                                    : t("providers.add.presetTitle", {
+                                          name: displayName,
+                                      })}
                             </Button>
                         </div>
                     </form>
@@ -428,6 +453,7 @@ function PresetGroup({
     /** Preset to focus when coming back from its form. */
     focusName: string | null;
 }) {
+    const { locale } = useI18n();
     return (
         <section aria-label={label} className="flex flex-col gap-2">
             <h3 className="text-xs leading-4 font-medium text-muted-foreground">
@@ -435,7 +461,7 @@ function PresetGroup({
             </h3>
             <div className="grid gap-2 sm:grid-cols-2">
                 {presets.map((preset) => {
-                    const tile = presetTile(preset.name);
+                    const tile = presetTile(preset.name, locale);
                     return (
                         <button
                             key={preset.name}
@@ -476,6 +502,7 @@ function AnotherServiceTile({
     onClick: () => void;
     autoFocus: boolean;
 }) {
+    const { t } = useI18n();
     return (
         <button
             type="button"
@@ -488,10 +515,10 @@ function AnotherServiceTile({
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-px">
                 <span className="text-ui leading-5 font-medium text-strong">
-                    Another service
+                    {t("providers.add.anotherService")}
                 </span>
                 <span className="text-xs leading-4 text-muted-foreground">
-                    Any OpenAI-compatible address and key
+                    {t("providers.add.anotherServiceDescription")}
                 </span>
             </span>
             <ChevronRight

@@ -3,6 +3,7 @@
 import { Check, ChevronDown, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { providerDisplayName } from "@/components/recording/format";
 import { LocalTranslateBar } from "@/components/recording/local-translate-bar";
 import { LocalTtsBar } from "@/components/recording/local-tts-bar";
@@ -110,6 +111,7 @@ export function RecordingOverviewTab({
     onSummarize,
     transcribe,
 }: Props) {
+    const { locale, t } = useI18n();
     const defaultPair = detectDefaultTranslationPair(detectedLanguage);
     const [fromLang, setFromLang] = useState(defaultPair.from);
     const [toLang, setToLang] = useState(defaultPair.to);
@@ -154,7 +156,9 @@ export function RecordingOverviewTab({
             setShowTranslated(true);
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Local translation failed",
+                err instanceof Error
+                    ? err.message
+                    : t("transcript.localTranslationFailed"),
             );
         } finally {
             setTranslateProgress(null);
@@ -165,7 +169,7 @@ export function RecordingOverviewTab({
         return (
             <div className="flex flex-col gap-3.5">
                 <StatusLine tone="working" className="text-ui text-subtle">
-                    {formatStreamStatusLabel(streamProgress, "summary")}
+                    {formatStreamStatusLabel(streamProgress, "summary", locale)}
                 </StatusLine>
                 {streamProgress?.preview ? (
                     <RichMarkdown
@@ -206,7 +210,7 @@ export function RecordingOverviewTab({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div
                             role="tablist"
-                            aria-label="Recording notes"
+                            aria-label={t("overview.notesAria")}
                             className="flex flex-wrap items-center gap-1.5"
                         >
                             {notes.map((note) => {
@@ -238,8 +242,14 @@ export function RecordingOverviewTab({
                                         {onDeleteNote && notes.length > 1 ? (
                                             <button
                                                 type="button"
-                                                aria-label={`Delete ${note.title} note`}
-                                                title={`Delete ${note.title}`}
+                                                aria-label={t(
+                                                    "player.overview.deleteNoteAria",
+                                                    { name: note.title },
+                                                )}
+                                                title={t(
+                                                    "player.overview.deleteNoteTitle",
+                                                    { name: note.title },
+                                                )}
                                                 onClick={() =>
                                                     onDeleteNote({
                                                         id: note.id,
@@ -263,7 +273,7 @@ export function RecordingOverviewTab({
                                     onSelect={(id) =>
                                         onSummarizeWithPreset?.(id)
                                     }
-                                    label="Add note"
+                                    label={t("overview.addNote")}
                                     icon="plus"
                                 />
                             ) : null}
@@ -293,6 +303,7 @@ export function RecordingOverviewTab({
                                     activeTranslation
                                         ? translationLanguageLabel(
                                               activeTranslation.toLang,
+                                              locale,
                                           )
                                         : null
                                 }
@@ -313,7 +324,11 @@ export function RecordingOverviewTab({
                             tone="working"
                             className="text-ui text-subtle"
                         >
-                            {formatStreamStatusLabel(streamProgress, "summary")}
+                            {formatStreamStatusLabel(
+                                streamProgress,
+                                "summary",
+                                locale,
+                            )}
                         </StatusLine>
                         {streamProgress?.preview ? (
                             <div className="squircle rounded-[var(--radius-control)] border border-border/80 bg-surface/50 p-3.5">
@@ -334,18 +349,25 @@ export function RecordingOverviewTab({
                         className="text-transcript text-foreground sm:text-lead"
                     />
                     <SummaryList
-                        title="Key points"
+                        title={t("overview.keyPoints")}
                         items={displayedKeyPoints}
                     />
                     <SummaryList
-                        title="Action items"
+                        title={t("overview.actionItems")}
                         items={displayedActionItems}
                     />
                     {facts.length > 0 ? (
                         <p className="pt-3.5 text-small text-muted-foreground">
-                            Summarized with {facts.join(" · ")}
+                            {t("overview.summarizedWith", {
+                                facts: facts.join(" · "),
+                            })}
                             {isShowingTranslation && activeTranslation
-                                ? ` · Translated locally to ${translationLanguageLabel(activeTranslation.toLang)}`
+                                ? ` · ${t("overview.translatedLocally", {
+                                      lang: translationLanguageLabel(
+                                          activeTranslation.toLang,
+                                          locale,
+                                      ),
+                                  })}`
                                 : ""}
                         </p>
                     ) : null}
@@ -357,7 +379,7 @@ export function RecordingOverviewTab({
     if (!hasTranscript) {
         return (
             <TranscribePrompt
-                message="Transcribe this recording to get a summary"
+                message={t("overview.needTranscript")}
                 {...transcribe}
             />
         );
@@ -371,10 +393,10 @@ export function RecordingOverviewTab({
         return (
             <div className="flex flex-col items-start gap-4">
                 <p className="text-transcript text-subtle">
-                    Couldn't load the summary
+                    {t("overview.loadFailed")}
                 </p>
                 <Button variant="quiet" size="compact" onClick={onRetryLoad}>
-                    Retry
+                    {t("overview.retry")}
                 </Button>
             </div>
         );
@@ -387,11 +409,12 @@ export function RecordingOverviewTab({
         return (
             <div className="flex flex-col items-start gap-4">
                 <p className="text-transcript text-subtle">
-                    Summaries need an AI provider. Add one in Settings under AI
-                    for summaries.
+                    {t("overview.needProvider")}
                 </p>
                 <Button variant="quiet" size="compact" asChild>
-                    <Link href="/settings#ai">Open AI for summaries</Link>
+                    <Link href="/settings#ai">
+                        {t("overview.openAiSettings")}
+                    </Link>
                 </Button>
             </div>
         );
@@ -401,10 +424,10 @@ export function RecordingOverviewTab({
         return (
             <div className="flex flex-col items-start gap-4">
                 <p className="text-transcript text-subtle">
-                    Couldn't summarize this recording. {error.message}
+                    {t("overview.summarizeFailed", { message: error.message })}
                 </p>
                 <Button variant="quiet" size="compact" onClick={onSummarize}>
-                    Try again
+                    {t("overview.tryAgain")}
                 </Button>
             </div>
         );
@@ -412,10 +435,12 @@ export function RecordingOverviewTab({
 
     return (
         <div className="flex flex-col items-start gap-4">
-            <p className="text-transcript text-subtle">No summary yet</p>
+            <p className="text-transcript text-subtle">
+                {t("overview.noSummary")}
+            </p>
             <div className="flex flex-wrap items-center gap-2">
                 <Button variant="quiet" size="compact" onClick={onSummarize}>
-                    Summarize
+                    {t("overview.summarize")}
                 </Button>
                 {promptOptions.length > 0 && onSummarizeWithPreset ? (
                     <TemplatePickerMenu
@@ -423,7 +448,7 @@ export function RecordingOverviewTab({
                         existingPromptIds={new Set()}
                         disabled={isSummarizing}
                         onSelect={onSummarizeWithPreset}
-                        label="Choose template"
+                        label={t("overview.chooseTemplate")}
                         icon="chevron"
                     />
                 ) : null}
@@ -447,6 +472,7 @@ function TemplatePickerMenu({
     label: string;
     icon: "plus" | "chevron";
 }) {
+    const { t } = useI18n();
     const presets = promptOptions.filter((p) => p.isPreset);
     const customs = promptOptions.filter((p) => !p.isPreset);
 
@@ -467,7 +493,7 @@ function TemplatePickerMenu({
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-60">
-                <DropdownMenuLabel>Templates</DropdownMenuLabel>
+                <DropdownMenuLabel>{t("overview.templates")}</DropdownMenuLabel>
                 {presets.map((option) => (
                     <DropdownMenuItem
                         key={option.id}
@@ -477,7 +503,7 @@ function TemplatePickerMenu({
                         <span className="truncate">{option.name}</span>
                         {existingPromptIds.has(option.id) ? (
                             <Check
-                                aria-label="Generated"
+                                aria-label={t("player.overview.generatedAria")}
                                 className="size-3.5 shrink-0 text-muted-foreground"
                             />
                         ) : null}
@@ -486,7 +512,9 @@ function TemplatePickerMenu({
                 {customs.length > 0 ? (
                     <>
                         <DropdownMenuSeparator />
-                        <DropdownMenuLabel>Custom prompts</DropdownMenuLabel>
+                        <DropdownMenuLabel>
+                            {t("overview.customPrompts")}
+                        </DropdownMenuLabel>
                         {customs.map((option) => (
                             <DropdownMenuItem
                                 key={option.id}
@@ -496,7 +524,9 @@ function TemplatePickerMenu({
                                 <span className="truncate">{option.name}</span>
                                 {existingPromptIds.has(option.id) ? (
                                     <Check
-                                        aria-label="Generated"
+                                        aria-label={t(
+                                            "player.overview.generatedAria",
+                                        )}
                                         className="size-3.5 shrink-0 text-muted-foreground"
                                     />
                                 ) : null}
@@ -519,8 +549,12 @@ const SKELETON_BAR =
  * list), so the summary takes its space without pushing anything.
  */
 function SummarySkeleton() {
+    const { t } = useI18n();
     return (
-        <output aria-label="Loading summary" className="flex flex-col gap-3.5">
+        <output
+            aria-label={t("player.overview.loadingAria")}
+            className="flex flex-col gap-3.5"
+        >
             <div className="text-transcript sm:text-lead">
                 {SKELETON_LINES.map((width, i) => (
                     <div

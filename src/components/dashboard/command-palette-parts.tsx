@@ -6,6 +6,7 @@ import {
     ArrowUp,
     Check,
     CornerDownLeft,
+    Globe,
     Keyboard,
     Mic,
     Monitor,
@@ -18,6 +19,7 @@ import {
 import type { ReactNode } from "react";
 import { Keycap } from "@/components/dashboard/keycap";
 import { recordingRowTone } from "@/components/dashboard/recording-row";
+import { useI18n } from "@/components/i18n-provider";
 import {
     displayTitle,
     formatSpokenDuration,
@@ -28,6 +30,7 @@ import {
     formatDateTime,
     formatRowTime,
 } from "@/lib/format-date";
+import { SUPPORTED_UI_LOCALES, type UiLocale } from "@/lib/i18n/messages";
 
 import type { Recording } from "@/types/recording";
 
@@ -76,6 +79,7 @@ function TranscribeChip({
     title: string;
     onTranscribe: () => void;
 }) {
+    const { t } = useI18n();
     return (
         <button
             type="button"
@@ -86,9 +90,9 @@ function TranscribeChip({
                 e.stopPropagation();
                 onTranscribe();
             }}
-            aria-label={`Transcribe ${title}`}
+            aria-label={t("dashboard.palette.transcribeAria", { title })}
         >
-            Transcribe
+            {t("palette.footerTranscribe")}
             <CommandEnterKeys />
         </button>
     );
@@ -122,6 +126,7 @@ export function RecordingsGroup({
     onTranscribeRecording?: (id: string) => void;
     runAction: (fn: () => void) => () => void;
 }) {
+    const { t } = useI18n();
     if (recordings.length === 0) return null;
     const overflowCount = Math.max(0, totalCount - recordings.length);
     const now = new Date();
@@ -138,16 +143,18 @@ export function RecordingsGroup({
                 );
                 const subtitle =
                     inFlight === "transcribing"
-                        ? "Transcribing…"
+                        ? t("transcript.transcribing")
                         : (snippet ??
-                          (r.hasTranscript ? null : "Not transcribed yet"));
+                          (r.hasTranscript
+                              ? null
+                              : t("transcript.notTranscribed")));
                 const stateLabel = inFlight
                     ? inFlight === "transcribing"
-                        ? "Transcribing"
-                        : "Summarizing"
+                        ? t("dashboard.palette.transcribing")
+                        : t("dashboard.palette.summarizing")
                     : r.hasTranscript
-                      ? "Transcribed"
-                      : "Not transcribed yet";
+                      ? t("dashboard.palette.transcribed")
+                      : t("transcript.notTranscribed");
                 const subtitleSaysState =
                     inFlight === "transcribing" ||
                     (!inFlight && !r.hasTranscript);
@@ -220,7 +227,7 @@ export function RecordingsGroup({
             })}
             {overflowCount > 0 && (
                 <div className="cmd-more-hint">
-                    {overflowCount} more. Type to narrow the list
+                    {t("dashboard.palette.moreHint", { count: overflowCount })}
                 </div>
             )}
         </Command.Group>
@@ -295,22 +302,35 @@ export function ActionsGroup({
     matches: (label: string) => boolean;
     runAction: (fn: () => void) => () => void;
 }) {
+    const { t } = useI18n();
     const actions: PaletteAction[] = [
         ...(onSync
-            ? [{ title: "Sync now", icon: <RefreshCw />, run: onSync }]
+            ? [
+                  {
+                      title: t("palette.actionSync"),
+                      icon: <RefreshCw />,
+                      run: onSync,
+                  },
+              ]
             : []),
         ...(onRecord
-            ? [{ title: "Record audio", icon: <Mic />, run: onRecord }]
+            ? [
+                  {
+                      title: t("palette.actionRecord"),
+                      icon: <Mic />,
+                      run: onRecord,
+                  },
+              ]
             : []),
-        { title: "Upload audio", icon: <Upload />, run: onUpload },
+        { title: t("palette.actionUpload"), icon: <Upload />, run: onUpload },
         {
-            title: "Open settings",
+            title: t("palette.actionSettings"),
             icon: <Settings />,
             accessory: <Keycap size="small">,</Keycap>,
             run: onOpenSettings,
         },
         {
-            title: "Keyboard shortcuts",
+            title: t("palette.actionShortcuts"),
             icon: <Keyboard />,
             accessory: <Keycap size="small">?</Keycap>,
             run: onOpenShortcuts,
@@ -318,8 +338,46 @@ export function ActionsGroup({
     ];
     return (
         <ActionItems
-            heading="Actions"
+            heading={t("palette.groupActions")}
             actions={actions}
+            matches={matches}
+            runAction={runAction}
+        />
+    );
+}
+
+export function LanguageGroup({
+    currentLocale,
+    onSetLocale,
+    matches,
+    runAction,
+}: {
+    currentLocale: UiLocale;
+    onSetLocale: (l: UiLocale) => void;
+    matches: (label: string) => boolean;
+    runAction: (fn: () => void) => () => void;
+}) {
+    const { t } = useI18n();
+    return (
+        <ActionItems
+            heading={t("palette.groupLanguage")}
+            actions={SUPPORTED_UI_LOCALES.map(({ code, nativeLabel }) => ({
+                title: nativeLabel,
+                icon: <Globe />,
+                accessory:
+                    currentLocale === code ? (
+                        <>
+                            <Check
+                                className="size-4 text-strong"
+                                aria-hidden="true"
+                            />
+                            <span className="sr-only">
+                                {t("dashboard.palette.activeAria")}
+                            </span>
+                        </>
+                    ) : null,
+                run: () => onSetLocale(code),
+            }))}
             matches={matches}
             runAction={runAction}
         />
@@ -338,14 +396,15 @@ export function ThemeGroup({
     matches: (label: string) => boolean;
     runAction: (fn: () => void) => () => void;
 }) {
+    const { t } = useI18n();
     const themes = [
-        { value: "light", title: "Light", Icon: Sun },
-        { value: "dark", title: "Dark", Icon: Moon },
-        { value: "system", title: "Auto", Icon: Monitor },
+        { value: "light", title: t("palette.themeLight"), Icon: Sun },
+        { value: "dark", title: t("palette.themeDark"), Icon: Moon },
+        { value: "system", title: t("palette.themeAuto"), Icon: Monitor },
     ] as const;
     return (
         <ActionItems
-            heading="Theme"
+            heading={t("palette.groupTheme")}
             actions={themes.map(({ value, title, Icon }) => ({
                 title,
                 icon: <Icon />,
@@ -356,7 +415,9 @@ export function ThemeGroup({
                                 className="size-4 text-strong"
                                 aria-hidden="true"
                             />
-                            <span className="sr-only">Active</span>
+                            <span className="sr-only">
+                                {t("dashboard.palette.activeAria")}
+                            </span>
                         </>
                     ) : null,
                 run: () => onSetTheme(value),
@@ -391,6 +452,7 @@ export function PaletteFooter({
 }: {
     showTranscribeHint: boolean;
 }) {
+    const { t } = useI18n();
     return (
         <div className="flex h-11 shrink-0 items-center gap-4 border-t border-border bg-surface px-5 text-xs text-muted-foreground select-none">
             <FooterHint
@@ -398,16 +460,20 @@ export function PaletteFooter({
                     <>
                         <Keycap size="small">
                             <ArrowUp aria-hidden="true" />
-                            <span className="sr-only">Up arrow</span>
+                            <span className="sr-only">
+                                {t("dashboard.shortcuts.upArrow")}
+                            </span>
                         </Keycap>
                         <Keycap size="small">
                             <ArrowDown aria-hidden="true" />
-                            <span className="sr-only">Down arrow</span>
+                            <span className="sr-only">
+                                {t("dashboard.shortcuts.downArrow")}
+                            </span>
                         </Keycap>
                     </>
                 }
             >
-                Move
+                {t("palette.footerMove")}
             </FooterHint>
             <FooterHint
                 keys={
@@ -417,14 +483,16 @@ export function PaletteFooter({
                     </Keycap>
                 }
             >
-                Open
+                {t("palette.footerOpen")}
             </FooterHint>
             {showTranscribeHint ? (
-                <FooterHint keys={<CommandEnterKeys />}>Transcribe</FooterHint>
+                <FooterHint keys={<CommandEnterKeys />}>
+                    {t("palette.footerTranscribe")}
+                </FooterHint>
             ) : null}
             <span className="flex-1" />
             <FooterHint keys={<Keycap size="small">esc</Keycap>}>
-                Close
+                {t("palette.footerClose")}
             </FooterHint>
         </div>
     );

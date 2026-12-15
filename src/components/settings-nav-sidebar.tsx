@@ -5,6 +5,7 @@ import Link from "next/link";
 import type * as React from "react";
 import { useEffect, useState } from "react";
 import { AppLinksLine } from "@/components/app-links";
+import { useI18n } from "@/components/i18n-provider";
 import type { NavItem } from "@/components/settings-nav-config";
 import { touchTargetClass } from "@/components/ui/button";
 import { libraryLocation } from "@/lib/library-location";
@@ -16,6 +17,7 @@ import type { SettingsPage } from "@/types/settings";
  * Returns to the recording the library last had open in this tab.
  */
 export function LibraryBackLink({ onNavigate }: { onNavigate?: () => void }) {
+    const { t } = useI18n();
     const [href, setHref] = useState("/dashboard");
     useEffect(() => {
         setHref(libraryLocation());
@@ -30,7 +32,7 @@ export function LibraryBackLink({ onNavigate }: { onNavigate?: () => void }) {
             )}
         >
             <ChevronLeft className="size-4.5" aria-hidden="true" />
-            Library
+            {t("settings.backToLibrary")}
         </Link>
     );
 }
@@ -79,6 +81,7 @@ export function SettingsNavSidebar({
     isHosted,
     className,
 }: Props) {
+    const { t } = useI18n();
     return (
         <aside
             className={cn(
@@ -90,9 +93,9 @@ export function SettingsNavSidebar({
                 <LibraryBackLink onNavigate={onLeave} />
             </div>
             <div className="px-2.5 font-display text-section-title font-semibold text-strong select-none">
-                Settings
+                {t("settings.title")}
             </div>
-            <nav aria-label="Settings">
+            <nav aria-label={t("settings.title")}>
                 <ul className="flex flex-col gap-0.5" onKeyDown={onNavKeyDown}>
                     {nav.map((item) => {
                         const active = item.id === activePage;

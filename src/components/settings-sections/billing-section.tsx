@@ -4,6 +4,7 @@ import { Download, ExternalLink, Loader2, Receipt } from "lucide-react";
 import posthog from "posthog-js";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useI18n } from "@/components/i18n-provider";
 import { DotNumber, UsageReadout } from "@/components/settings/dot-meter";
 import { shortBytes, splitBytes } from "@/components/settings/format-usage";
 import { SettingsGroup } from "@/components/settings/section-header";
@@ -79,6 +80,8 @@ interface BillingState {
 
 const LIVE_STATUSES = new Set(["active", "trialing", "past_due"]);
 
+type Translate = ReturnType<typeof useI18n>["t"];
+
 function daysBetween(future: Date, now: Date): number {
     const ms = future.getTime() - now.getTime();
     if (ms <= 0) return 0;
@@ -140,21 +143,29 @@ function formatProPrice(
     catalog: PriceCatalogSide,
     interval: BillingInterval,
     preferredCurrency: "usd" | "eur",
+    t: Translate,
 ): string {
-    const suffix = interval === "year" ? "/year" : "/month";
+    const suffix =
+        interval === "year"
+            ? t("billing.price.perYear")
+            : t("billing.price.perMonth");
     const price = pickPrice(catalog, preferredCurrency);
     if (!price?.displayAmount) {
-        return interval === "year" ? "Pro annual" : "Pro monthly";
+        return interval === "year"
+            ? t("billing.price.annual")
+            : t("billing.price.monthly");
     }
     const symbol = price.currency === "usd" ? "$" : "€";
     return `${symbol}${trimAmount(price.displayAmount)}${suffix}`;
 }
 
 /** Mirrored Stripe interval ("1 month", "1 year") to a display suffix. */
-function subscriptionIntervalSuffix(interval: string): string {
-    if (interval === "1 month") return "/month";
-    if (interval === "1 year") return "/year";
-    return interval ? ` every ${interval}` : "";
+function subscriptionIntervalSuffix(interval: string, t: Translate): string {
+    if (interval === "1 month") return t("billing.price.perMonth");
+    if (interval === "1 year") return t("billing.price.perYear");
+    return interval
+        ? t("billing.subscription.everyInterval", { interval })
+        : "";
 }
 
 function billingIntervalFromMirroredInterval(
@@ -164,6 +175,7 @@ function billingIntervalFromMirroredInterval(
 }
 
 export function BillingSection() {
+    const { t } = useI18n();
     const confirm = useConfirm();
     const [state, setState] = useState<BillingState | null>(null);
     const [loading, setLoading] = useState(true);
@@ -188,13 +200,13 @@ export function BillingSection() {
             const message =
                 err instanceof Error
                     ? err.message
-                    : "Failed to load billing state";
+                    : t("billing.load.toastFailed");
             setLoadError(message);
             toast.error(message);
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [t]);
 
     useEffect(() => {
         void load();
@@ -236,28 +248,26 @@ export function BillingSection() {
                 return;
             }
             if (body.reactivated) {
-                toast.success("Your subscription will continue");
+                toast.success(t("billing.checkout.resumed"));
                 await load();
                 return;
             }
-            throw new Error("Unexpected checkout response");
+            throw new Error(t("billing.checkout.unexpected"));
         },
-        [buyingAsBusiness, businessName, businessVatId, load],
+        [t, buyingAsBusiness, businessName, businessVatId, load],
     );
 
     const handleSubscribe = useCallback(
         async (checkoutInterval: BillingInterval) => {
             if (!waiver) {
-                toast.error(
-                    "Please confirm the consumer-law waiver to continue.",
-                );
+                toast.error(t("billing.checkout.waiverRequired"));
                 return;
             }
             if (
                 buyingAsBusiness &&
                 (!businessName.trim() || !businessVatId.trim())
             ) {
-                toast.error("Enter your business name and EU VAT ID.");
+                toast.error(t("billing.checkout.businessRequired"));
                 return;
             }
             setSubmitting(true);
@@ -265,13 +275,22 @@ export function BillingSection() {
                 await startCheckout(checkoutInterval);
             } catch (err) {
                 toast.error(
-                    err instanceof Error ? err.message : "Checkout failed",
+                    err instanceof Error
+                        ? err.message
+                        : t("billing.checkout.failed"),
                 );
             } finally {
                 setSubmitting(false);
             }
         },
-        [waiver, buyingAsBusiness, businessName, businessVatId, startCheckout],
+        [
+            t,
+            waiver,
+            buyingAsBusiness,
+            businessName,
+            businessVatId,
+            startCheckout,
+        ],
     );
 
     const handleResume = useCallback(async () => {
@@ -288,12 +307,12 @@ export function BillingSection() {
             toast.error(
                 err instanceof Error
                     ? err.message
-                    : "Failed to resume subscription",
+                    : t("billing.checkout.resumeFailed"),
             );
         } finally {
             setSubmitting(false);
         }
-    }, [startCheckout, state?.subscription?.interval]);
+    }, [t, startCheckout, state?.subscription?.interval]);
 
     const handlePortal = useCallback(async () => {
         setPortalLoading(true);
@@ -311,19 +330,18 @@ export function BillingSection() {
             toast.error(
                 err instanceof Error
                     ? err.message
-                    : "Failed to open the billing portal",
+                    : t("billing.checkout.portalFailed"),
             );
             setPortalLoading(false);
         }
-    }, []);
+    }, [t]);
 
     const handleDeleteNow = useCallback(() => {
         void confirm({
-            title: "Delete your account now?",
-            description:
-                "Your subscription will end immediately without a prorated refund. All recordings, transcripts, and summaries will then be permanently removed. This cannot be undone. Export your data first if you want a copy.",
-            confirmLabel: "Delete everything",
-            pendingLabel: "Deleting…",
+            title: t("billing.deleteNow.title"),
+            description: t("billing.deleteNow.description"),
+            confirmLabel: t("billing.deleteNow.confirm"),
+            pendingLabel: t("recording.delete.deleting"),
             destructive: true,
             onConfirm: async () => {
                 const res = await fetch("/api/billing/delete-now", {
@@ -333,32 +351,24 @@ export function BillingSection() {
                     const body = await res.json().catch(() => ({}));
                     throw new Error(body.error ?? `HTTP ${res.status}`);
                 }
-                toast.success(
-                    "Deletion queued. Your account will be removed within 5 minutes.",
-                );
+                toast.success(t("billing.deleteNow.queued"));
                 await load();
             },
         });
-    }, [confirm, load]);
+    }, [t, confirm, load]);
 
     const handleCancel = useCallback(
         (periodEnd: string | null) => {
             void confirm({
-                title: "Cancel your subscription?",
-                description: (
-                    <>
-                        You keep full access
-                        {periodEnd
-                            ? ` until ${formatDate(periodEnd)}`
-                            : " until the end of your current paid period"}
-                        . After that your account becomes read-only. Your
-                        recordings and transcripts stay put, but sync, upload,
-                        and transcription pause until you resubscribe.
-                    </>
-                ),
-                confirmLabel: "Cancel subscription",
-                cancelLabel: "Keep subscription",
-                pendingLabel: "Canceling…",
+                title: t("billing.cancel.title"),
+                description: periodEnd
+                    ? t("billing.cancel.descriptionWithDate", {
+                          date: formatDate(periodEnd),
+                      })
+                    : t("billing.cancel.descriptionNoDate"),
+                confirmLabel: t("billing.subscription.cancel"),
+                cancelLabel: t("billing.cancel.keep"),
+                pendingLabel: t("billing.cancel.pending"),
                 destructive: true,
                 onConfirm: async () => {
                     const res = await fetch("/api/billing/cancel", {
@@ -371,12 +381,12 @@ export function BillingSection() {
                     if (posthog.__loaded) {
                         posthog.capture("subscription_canceled");
                     }
-                    toast.success("Subscription canceled");
+                    toast.success(t("billing.cancel.success"));
                     await load();
                 },
             });
         },
-        [confirm, load],
+        [t, confirm, load],
     );
 
     if (loading) {
@@ -384,7 +394,7 @@ export function BillingSection() {
             <output
                 className="flex flex-col gap-10"
                 aria-busy="true"
-                aria-label="Loading your plan"
+                aria-label={t("billing.load.loading")}
             >
                 <div className="h-15 w-72 animate-pulse rounded-[var(--radius-inner)] bg-surface" />
                 <div className="squircle h-60 animate-pulse rounded-[var(--radius-card)] border border-hairline bg-surface" />
@@ -395,14 +405,14 @@ export function BillingSection() {
     if (!state) {
         return (
             <SettingsCard
-                description={loadError ?? "Failed to load billing state."}
+                description={loadError ?? t("billing.load.cardFailed")}
                 action={
                     <Button
                         variant="quiet"
                         size="compact"
                         onClick={() => void load()}
                     >
-                        Try again
+                        {t("overview.tryAgain")}
                     </Button>
                 }
             />
@@ -412,12 +422,12 @@ export function BillingSection() {
     if (!state.enabled) {
         return (
             <SettingsCard
-                title="Billing isn't set up on this server"
+                title={t("billing.disabled.title")}
                 description={
                     <>
-                        Self-host instances run on the AGPL source with no paid
-                        plan. To enable hosted billing, the operator must set{" "}
-                        <code>BILLING_ENABLED=true</code> and
+                        {t("billing.disabled.description")}{" "}
+                        <code>BILLING_ENABLED=true</code>
+                        {t("billing.disabled.and")}
                         <code> STRIPE_SECRET_KEY</code>.
                     </>
                 }
@@ -435,44 +445,48 @@ export function BillingSection() {
     let planNote: string | null = null;
     switch (state.plan) {
         case "self_host":
-            planName = "Self-hosted";
+            planName = t("billing.plan.selfHosted");
             break;
         case "hosted_pro":
             if (isTrial) {
-                planName = "Free trial";
+                planName = t("billing.plan.trial");
                 planNote = state.planTransitionUntil
-                    ? `Your trial ends on ${formatDate(state.planTransitionUntil)}. Add a card below to keep your recordings syncing.`
-                    : "Add a card below to keep your recordings syncing after the trial.";
+                    ? t("billing.plan.trialEndsOn", {
+                          date: formatDate(state.planTransitionUntil),
+                      })
+                    : t("billing.plan.trialNote");
             } else {
-                planName = "Riffado Pro";
+                planName = t("billing.plan.pro");
             }
             break;
         case "hosted_free": {
-            planName = "Free";
+            planName = t("billing.plan.free");
             const inTransition =
                 state.planTransitionUntil !== null &&
                 new Date(state.planTransitionUntil) > new Date();
             planNote =
                 inTransition && state.planTransitionUntil
-                    ? `You keep full access until ${formatDate(state.planTransitionUntil)}. Subscribe before then to avoid interruption.`
-                    : "Your recordings and transcripts are safe, but syncing, uploads, and new transcriptions are paused until you subscribe.";
+                    ? t("billing.plan.transitionNote", {
+                          date: formatDate(state.planTransitionUntil),
+                      })
+                    : t("billing.plan.lapsedNote");
             break;
         }
     }
 
     let status: { label: string; tone: StatusTone };
     if (state.plan === "self_host") {
-        status = { label: "Self-hosted", tone: "idle" };
+        status = { label: t("billing.plan.selfHosted"), tone: "idle" };
     } else if (isTrial) {
-        status = { label: "Trial", tone: "working" };
+        status = { label: t("billing.plan.statusTrial"), tone: "working" };
     } else if (isLapsed) {
-        status = { label: "Read-only", tone: "idle" };
+        status = { label: t("billing.plan.statusReadOnly"), tone: "idle" };
     } else if (sub?.status === "past_due") {
-        status = { label: "Past due", tone: "working" };
+        status = { label: t("billing.plan.statusPastDue"), tone: "working" };
     } else if (cancelPending) {
-        status = { label: "Canceling", tone: "working" };
+        status = { label: t("billing.plan.statusCanceling"), tone: "working" };
     } else {
-        status = { label: "Active", tone: "ready" };
+        status = { label: t("billing.plan.statusActive"), tone: "ready" };
     }
 
     const storageMax = state.entitlements.maxStorageBytes;
@@ -481,6 +495,12 @@ export function BillingSection() {
             ? state.usage.storageBytes / storageMax
             : null;
     const storageUsed = splitBytes(state.usage.storageBytes);
+    const storageOf =
+        storageMax === 0
+            ? ""
+            : storageMax !== null
+              ? t("billing.usage.ofMax", { max: shortBytes(storageMax) })
+              : t("billing.usage.ofUnlimited");
     const mynahTotal = state.entitlements.monthlyMynahSeconds;
     const mynahUsed = Math.max(
         0,
@@ -516,24 +536,35 @@ export function BillingSection() {
         effectiveInterval === "year" ? state.pricing.annual : monthlyCatalog,
         effectiveInterval,
         preferredCurrency,
+        t,
     );
     const foundingAvailability = state.pricing.monthly.foundingAvailability;
     const proPriceNote =
         effectiveInterval === "month" &&
         foundingAvailability &&
         foundingAvailability.remaining > 0
-            ? `${foundingAvailability.remaining} founding monthly spot${foundingAvailability.remaining === 1 ? "" : "s"} left. Stripe confirms the exact charge before you subscribe.`
+            ? foundingAvailability.remaining === 1
+                ? t("billing.upgrade.foundingOne", {
+                      count: foundingAvailability.remaining,
+                  })
+                : t("billing.upgrade.foundingOther", {
+                      count: foundingAvailability.remaining,
+                  })
             : isTrial
-              ? "Add a card before your trial ends. Stripe confirms the exact charge before you subscribe."
-              : "Stripe confirms the exact charge before you subscribe.";
+              ? t("billing.upgrade.trialNote")
+              : t("billing.upgrade.stripeNote");
 
     const subscriptionLine =
         hasLiveSub && sub
-            ? `${formatMoney(sub.amountValue, sub.amountCurrency)}${subscriptionIntervalSuffix(sub.interval)}${
+            ? `${formatMoney(sub.amountValue, sub.amountCurrency)}${subscriptionIntervalSuffix(sub.interval, t)}${
                   cancelPending && sub.canceledAt
-                      ? `, ends ${formatDate(sub.canceledAt)}`
+                      ? t("billing.subscription.endsOnDate", {
+                            date: formatDate(sub.canceledAt),
+                        })
                       : sub.nextPaymentAt
-                        ? `, renews ${formatDate(sub.nextPaymentAt)}`
+                        ? t("billing.subscription.renewsOnDate", {
+                              date: formatDate(sub.nextPaymentAt),
+                          })
                         : ""
               }`
             : null;
@@ -546,7 +577,7 @@ export function BillingSection() {
             disabled={portalLoading}
         >
             {portalLoading ? <Loader2 className="animate-spin" /> : <Receipt />}
-            Payment method & invoices
+            {t("billing.plan.portal")}
         </Button>
     );
 
@@ -558,23 +589,17 @@ export function BillingSection() {
                         <span className="flex items-center gap-2">
                             <StatusDot tone="attention" />
                             {state.grace.path === "trial"
-                                ? "Your trial has ended"
-                                : "Your subscription has ended"}
+                                ? t("billing.grace.trialEnded")
+                                : t("billing.grace.subscriptionEnded")}
                         </span>
                     }
-                    description={
-                        <>
-                            Your account will be permanently deleted on{" "}
-                            {formatDate(state.grace.deletionAt)} (in{" "}
-                            {daysBetween(
-                                new Date(state.grace.deletionAt),
-                                new Date(),
-                            )}{" "}
-                            day(s)). Until then you can still play and export
-                            your recordings; syncing and new transcriptions are
-                            paused. Subscribe below to keep everything.
-                        </>
-                    }
+                    description={t("billing.grace.description", {
+                        date: formatDate(state.grace.deletionAt),
+                        days: daysBetween(
+                            new Date(state.grace.deletionAt),
+                            new Date(),
+                        ),
+                    })}
                 >
                     <div className="flex flex-wrap gap-2">
                         <Button
@@ -585,7 +610,7 @@ export function BillingSection() {
                             }}
                         >
                             <Download />
-                            Export my data
+                            {t("billing.grace.export")}
                         </Button>
                         <Button
                             variant="destructive"
@@ -593,7 +618,7 @@ export function BillingSection() {
                             onClick={handleDeleteNow}
                             disabled={submitting}
                         >
-                            Delete now
+                            {t("billing.grace.deleteNow")}
                         </Button>
                     </div>
                 </SettingsCard>
@@ -609,7 +634,7 @@ export function BillingSection() {
                         {status.label}
                         {state.foundingMember && (
                             <span className="text-subtle">
-                                · Founding member
+                                {t("billing.plan.foundingMember")}
                             </span>
                         )}
                     </p>
@@ -625,22 +650,21 @@ export function BillingSection() {
                     )}
                     {hasLiveSub && sub?.status === "past_due" && (
                         <p className="max-w-155 text-ui text-strong">
-                            Your last payment didn't go through. Update your
-                            payment method to keep your subscription.
+                            {t("billing.plan.pastDue")}
                         </p>
                     )}
                 </div>
                 {hasLiveSub && portalButton}
             </div>
 
-            <SettingsGroup title="Usage">
+            <SettingsGroup title={t("billing.usage.title")}>
                 <SettingsCard
                     tone="quiet"
                     className="gap-0 divide-y divide-hairline py-0"
                 >
                     {mynahTotal > 0 && (
                         <UsageReadout
-                            label="Transcription with Mynah"
+                            label={t("billing.usage.mynah")}
                             value={
                                 <>
                                     {mynahUsedHours > 0 && (
@@ -653,7 +677,9 @@ export function BillingSection() {
                                     )}
                                     <DotNumber>{mynahUsedMinutes}</DotNumber>
                                     <span>
-                                        min of {formatSeconds(mynahTotal)} used
+                                        {t("billing.usage.mynahUsed", {
+                                            total: formatSeconds(mynahTotal),
+                                        })}
                                     </span>
                                 </>
                             }
@@ -663,11 +689,24 @@ export function BillingSection() {
                                     ? "warning"
                                     : "default"
                             }
-                            meterLabel={`${formatSeconds(mynahUsed)} of ${formatSeconds(mynahTotal)} used`}
+                            meterLabel={t("billing.usage.ofUsed", {
+                                used: formatSeconds(mynahUsed),
+                                total: formatSeconds(mynahTotal),
+                            })}
                             footer={[
-                                `${formatSeconds(state.usage.monthlyMynahSecondsRemaining)} left this cycle`,
+                                t("billing.usage.leftThisCycle", {
+                                    time: formatSeconds(
+                                        state.usage
+                                            .monthlyMynahSecondsRemaining,
+                                    ),
+                                }),
                                 state.usage.monthlyMynahGrantResetAt
-                                    ? `resets ${formatDate(state.usage.monthlyMynahGrantResetAt)}`
+                                    ? t("billing.usage.resetsOn", {
+                                          date: formatDate(
+                                              state.usage
+                                                  .monthlyMynahGrantResetAt,
+                                          ),
+                                      })
                                     : null,
                             ]
                                 .filter(Boolean)
@@ -675,20 +714,13 @@ export function BillingSection() {
                         />
                     )}
                     <UsageReadout
-                        label="Storage"
+                        label={t("billing.usage.storage")}
                         value={
                             <>
                                 <DotNumber>{storageUsed.value}</DotNumber>
                                 <span>
                                     {storageUsed.unit}
-                                    {storageMax === 0
-                                        ? ""
-                                        : ` of ${
-                                              storageMax !== null
-                                                  ? shortBytes(storageMax)
-                                                  : "unlimited"
-                                          }`}{" "}
-                                    used
+                                    {storageOf} {t("billing.usage.used")}
                                 </span>
                             </>
                         }
@@ -698,18 +730,18 @@ export function BillingSection() {
                                 ? "warning"
                                 : "default"
                         }
-                        meterLabel={`${shortBytes(state.usage.storageBytes)}${
-                            storageMax === 0
-                                ? ""
-                                : ` of ${
-                                      storageMax !== null
-                                          ? shortBytes(storageMax)
-                                          : "unlimited"
-                                  }`
-                        } used`}
+                        meterLabel={`${shortBytes(state.usage.storageBytes)}${storageOf} ${t("billing.usage.used")}`}
                         footer={
                             storageMax !== null && storageMax > 0
-                                ? `${shortBytes(Math.max(0, storageMax - state.usage.storageBytes))} free`
+                                ? t("billing.usage.free", {
+                                      amount: shortBytes(
+                                          Math.max(
+                                              0,
+                                              storageMax -
+                                                  state.usage.storageBytes,
+                                          ),
+                                      ),
+                                  })
                                 : null
                         }
                     />
@@ -720,22 +752,30 @@ export function BillingSection() {
                 <SettingsGroup
                     title={
                         isTrial
-                            ? "Keep Pro after your trial"
+                            ? t("billing.upgrade.keepPro")
                             : isLapsed && state.everPaidAt
-                              ? "Resubscribe to Pro"
-                              : "Upgrade to Pro"
+                              ? t("billing.upgrade.resubscribe")
+                              : t("billing.upgrade.upgrade")
                     }
                 >
                     <SettingsCard>
                         <div className="flex flex-col gap-5">
                             {showIntervalPicker && (
                                 <FilterGroup
-                                    aria-label="Billing interval"
+                                    aria-label={t(
+                                        "billing.upgrade.intervalAria",
+                                    )}
                                     value={effectiveInterval}
                                     onValueChange={setInterval}
                                     options={[
-                                        { value: "month", label: "Monthly" },
-                                        { value: "year", label: "Annual" },
+                                        {
+                                            value: "month",
+                                            label: t("billing.upgrade.monthly"),
+                                        },
+                                        {
+                                            value: "year",
+                                            label: t("billing.upgrade.annual"),
+                                        },
                                     ]}
                                 />
                             )}
@@ -748,12 +788,9 @@ export function BillingSection() {
                                 </p>
                             </div>
                             <ul className="ml-5 list-disc space-y-1 text-ui text-subtle">
-                                <li>50 GB storage</li>
-                                <li>
-                                    15 hours of Mynah transcription every 30
-                                    days
-                                </li>
-                                <li>Unlimited devices, background sync</li>
+                                <li>{t("billing.upgrade.featureStorage")}</li>
+                                <li>{t("billing.upgrade.featureMynah")}</li>
+                                <li>{t("billing.upgrade.featureDevices")}</li>
                             </ul>
                             <div className="squircle flex flex-col gap-3 rounded-[var(--radius-item)] bg-background p-4">
                                 <div className="flex items-start gap-2">
@@ -772,14 +809,16 @@ export function BillingSection() {
                                         htmlFor="business-purchase"
                                         className="text-ui"
                                     >
-                                        Buying as an EU business
+                                        {t("billing.upgrade.business")}
                                     </Label>
                                 </div>
                                 {buyingAsBusiness && (
                                     <div className="grid gap-3 sm:grid-cols-2">
                                         <div className="space-y-1.5">
                                             <Label htmlFor="business-name">
-                                                Legal business name
+                                                {t(
+                                                    "billing.upgrade.businessName",
+                                                )}
                                             </Label>
                                             <Input
                                                 id="business-name"
@@ -795,7 +834,7 @@ export function BillingSection() {
                                         </div>
                                         <div className="space-y-1.5">
                                             <Label htmlFor="business-vat-id">
-                                                EU VAT ID
+                                                {t("billing.upgrade.vatId")}
                                             </Label>
                                             <Input
                                                 id="business-vat-id"
@@ -811,9 +850,7 @@ export function BillingSection() {
                                             />
                                         </div>
                                         <p className="text-xs text-muted-foreground sm:col-span-2">
-                                            Stripe verifies the VAT ID before
-                                            checkout. Eligible cross-border EU
-                                            purchases use reverse charge.
+                                            {t("billing.upgrade.vatNote")}
                                         </p>
                                     </div>
                                 )}
@@ -832,10 +869,7 @@ export function BillingSection() {
                                     htmlFor="waiver"
                                     className="text-xs leading-snug text-muted-foreground"
                                 >
-                                    Start Pro immediately after checkout. I
-                                    understand the service begins right away and
-                                    that the usual 14-day EU withdrawal right no
-                                    longer applies once the paid plan starts.
+                                    {t("billing.upgrade.waiver")}
                                 </Label>
                             </div>
                             <div>
@@ -852,19 +886,22 @@ export function BillingSection() {
                                     ) : (
                                         <ExternalLink />
                                     )}
-                                    Subscribe via Stripe
+                                    {t("billing.upgrade.subscribe")}
                                 </Button>
                             </div>
                         </div>
                     </SettingsCard>
                 </SettingsGroup>
             ) : (
-                <SettingsGroup title="Subscription">
+                <SettingsGroup title={t("billing.subscription.title")}>
                     <SettingsRows>
                         {cancelPending && sub?.canceledAt ? (
                             <SettingsRow
-                                label="Ending soon"
-                                description={`Ends on ${formatDate(sub.canceledAt)}. You keep full access until then. Resume any time before that date at no extra charge; your next payment simply continues as scheduled.`}
+                                label={t("billing.subscription.endingSoon")}
+                                description={t(
+                                    "billing.subscription.endingSoonDescription",
+                                    { date: formatDate(sub.canceledAt) },
+                                )}
                                 control={
                                     <Button
                                         variant="ink"
@@ -875,14 +912,16 @@ export function BillingSection() {
                                         {submitting && (
                                             <Loader2 className="animate-spin" />
                                         )}
-                                        Resume subscription
+                                        {t("billing.subscription.resume")}
                                     </Button>
                                 }
                             />
                         ) : (
                             <SettingsRow
-                                label="Cancel subscription"
-                                description="You keep full access until the end of the period you paid for"
+                                label={t("billing.subscription.cancel")}
+                                description={t(
+                                    "billing.subscription.cancelDescription",
+                                )}
                                 control={
                                     <Button
                                         variant="quiet"
@@ -893,7 +932,7 @@ export function BillingSection() {
                                             )
                                         }
                                     >
-                                        Cancel subscription
+                                        {t("billing.subscription.cancel")}
                                     </Button>
                                 }
                             />
@@ -902,11 +941,11 @@ export function BillingSection() {
                 </SettingsGroup>
             )}
 
-            <SettingsGroup title="Delete account">
+            <SettingsGroup title={t("billing.deleteAccount.title")}>
                 <SettingsRows>
                     <SettingsRow
-                        label="Delete your account and data"
-                        description="Export your data first. Deletion ends any active subscription right away without a prorated refund, then permanently removes your account and its data"
+                        label={t("billing.deleteAccount.label")}
+                        description={t("billing.deleteAccount.description")}
                         control={
                             <Button
                                 variant="destructive"
@@ -914,7 +953,7 @@ export function BillingSection() {
                                 onClick={handleDeleteNow}
                                 disabled={submitting}
                             >
-                                Delete account
+                                {t("billing.deleteAccount.title")}
                             </Button>
                         }
                     />

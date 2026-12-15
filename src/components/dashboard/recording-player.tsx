@@ -5,6 +5,7 @@ import {
     RecordingPlayerControls,
     SKIP_SECONDS,
 } from "@/components/dashboard/recording-player-controls";
+import { useI18n } from "@/components/i18n-provider";
 import type { PlayerPreferences } from "@/components/recording/types";
 import { usePlaybackEngine } from "@/hooks/use-playback-engine";
 import { usePlaybackKeyboard } from "@/hooks/use-playback-keyboard";
@@ -50,6 +51,7 @@ export function RecordingPlayer({
     controlRef,
     className,
 }: RecordingPlayerProps) {
+    const { t } = useI18n();
     const {
         audioRef,
         isPlaying,
@@ -103,7 +105,7 @@ export function RecordingPlayer({
 
     return (
         <section
-            aria-label="Player"
+            aria-label={t("player.sectionAria")}
             className={cn(
                 "squircle rounded-[var(--radius-card)] bg-player py-1.5 pr-4 pl-1.5 shadow-player lg:py-2.5 lg:pr-3.5 lg:pl-2.5",
                 className,

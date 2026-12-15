@@ -2,7 +2,13 @@
 
 import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
+import {
+    type MessageKey,
+    translateMessage,
+    type UiLocale,
+} from "@/lib/i18n/messages";
 import { toast } from "@/lib/toast";
 import { transcribeInBrowser } from "@/lib/transcription/browser-transcriber";
 import type { TranscriptionModel } from "@/types/transcription";
@@ -15,21 +21,22 @@ export type BrowserTranscriptionPhase =
     | "loading-model"
     | "transcribing";
 
-const PHASE_LABEL: Record<
+const PHASE_MESSAGE_KEY: Record<
     Exclude<BrowserTranscriptionPhase, "idle">,
-    string
+    MessageKey
 > = {
-    "downloading-audio": "Downloading audio…",
-    "decoding-audio": "Decoding audio…",
-    "loading-model": "Loading Whisper (one-time download)…",
-    transcribing: "Transcribing in your browser…",
+    "downloading-audio": "browserTranscribe.phaseDownloading",
+    "decoding-audio": "browserTranscribe.phaseDecoding",
+    "loading-model": "browserTranscribe.phaseLoadingModel",
+    transcribing: "browserTranscribe.phaseTranscribing",
 };
 
 /** Plain-language label for a running phase. */
 export function browserPhaseLabel(
     phase: Exclude<BrowserTranscriptionPhase, "idle">,
+    locale: UiLocale = "en",
 ): string {
-    return PHASE_LABEL[phase];
+    return translateMessage(locale, PHASE_MESSAGE_KEY[phase]);
 }
 
 interface UseBrowserTranscriptionOptions {
@@ -62,6 +69,7 @@ export function useBrowserTranscription({
     onComplete,
     model = "whisper-base",
 }: UseBrowserTranscriptionOptions): BrowserTranscription {
+    const { t } = useI18n();
     const [run, setRun] = useState<{
         recordingId: string;
         phase: Exclude<BrowserTranscriptionPhase, "idle">;
@@ -91,7 +99,9 @@ export function useBrowserTranscription({
                 const audioRes = await fetch(`/api/recordings/${id}/audio`);
                 if (!audioRes.ok) {
                     throw new Error(
-                        `Failed to fetch audio (${audioRes.status})`,
+                        t("browserTranscribe.fetchAudioFailed", {
+                            status: audioRes.status,
+                        }),
                     );
                 }
                 const blob = await audioRes.blob();
@@ -141,24 +151,24 @@ export function useBrowserTranscription({
                 if (!postRes.ok) {
                     const err = await postRes.json().catch(() => ({}));
                     throw new Error(
-                        err.error ?? "Failed to save transcription",
+                        err.error ?? t("browserTranscribe.saveFailed"),
                     );
                 }
 
-                toast.success("Transcribed in browser");
+                toast.success(t("browserTranscribe.success"));
                 onCompleteRef.current();
             } catch (err) {
                 toast.error(
                     err instanceof Error
                         ? err.message
-                        : "Browser transcription failed",
+                        : t("browserTranscribe.failed"),
                 );
             } finally {
                 runningRef.current = false;
                 setRun(null);
             }
         },
-        [model],
+        [model, t],
     );
 
     const phaseFor = useCallback(
@@ -201,6 +211,7 @@ export function TranscribeInBrowserButton({
     disabled?: boolean;
     variant?: "quiet" | "ink";
 }) {
+    const { t, locale } = useI18n();
     const busy = phase !== "idle";
     return (
         <Button
@@ -208,15 +219,15 @@ export function TranscribeInBrowserButton({
             size="compact"
             variant={variant}
             disabled={disabled || busy}
-            title="Run Whisper in your browser. No API key required; audio never leaves your machine."
+            title={t("browserTranscribe.tooltip")}
         >
             {busy ? (
                 <>
                     <Loader2 className="size-4 animate-spin" />
-                    {PHASE_LABEL[phase]}
+                    {browserPhaseLabel(phase, locale)}
                 </>
             ) : (
-                "Transcribe in browser"
+                t("browserTranscribe.button")
             )}
         </Button>
     );

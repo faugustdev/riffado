@@ -1,8 +1,10 @@
 "use client";
 
 import { format, formatDistanceToNow, isThisYear } from "date-fns";
+import { es as esDateLocale } from "date-fns/locale";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useI18n } from "@/components/i18n-provider";
 import {
     PlaudConnectDialog,
     type PlaudConnectIntent,
@@ -15,6 +17,7 @@ import { DetailRow } from "@/components/settings/toggle-row";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 import { getApiErrorMessage } from "@/lib/api-errors";
+import type { UiLocale } from "@/lib/i18n/messages";
 import { plaudConnectionBannerState } from "@/lib/plaud/connection-expiry";
 import type { PlaudServerKey } from "@/lib/plaud/servers";
 import { toast } from "@/lib/toast";
@@ -32,9 +35,10 @@ interface ConnectionInfo {
     apiBase?: string;
 }
 
-function formatEndDate(iso: string): string {
+function formatEndDate(iso: string, locale: UiLocale): string {
     const date = new Date(iso);
-    return format(date, isThisYear(date) ? "MMM d" : "MMM d, yyyy");
+    const options = locale === "es" ? { locale: esDateLocale } : {};
+    return format(date, isThisYear(date) ? "MMM d" : "MMM d, yyyy", options);
 }
 
 interface PlaudAccountSectionProps {
@@ -66,6 +70,7 @@ export function PlaudAccountSection({
     onDisconnected,
     lastSyncAt = null,
 }: PlaudAccountSectionProps = {}) {
+    const { t, locale } = useI18n();
     const confirm = useConfirm();
     const [info, setInfo] = useState<ConnectionInfo | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -84,7 +89,10 @@ export function PlaudAccountSection({
             const res = await fetch("/api/plaud/connection");
             if (!res.ok) {
                 throw new Error(
-                    await getApiErrorMessage(res, "Failed to load connection"),
+                    await getApiErrorMessage(
+                        res,
+                        t("account.plaud.loadFailed"),
+                    ),
                 );
             }
             const data: ConnectionInfo = await res.json();
@@ -95,7 +103,7 @@ export function PlaudAccountSection({
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [t]);
 
     useEffect(() => {
         fetchConnection();
@@ -105,10 +113,13 @@ export function PlaudAccountSection({
         const res = await fetch("/api/plaud/connection", { method: "DELETE" });
         if (!res.ok) {
             throw new Error(
-                await getApiErrorMessage(res, "Failed to disconnect"),
+                await getApiErrorMessage(
+                    res,
+                    t("account.plaud.disconnectFailed"),
+                ),
             );
         }
-    }, []);
+    }, [t]);
 
     const handleConnected = useCallback(async () => {
         setDialogOpen(false);
@@ -119,14 +130,16 @@ export function PlaudAccountSection({
     if (isLoading) {
         return (
             <SettingsGroup
-                title="Sources"
-                description="New recordings reach Riffado from here"
+                title={t("account.plaud.title")}
+                description={t("account.plaud.desc")}
             >
                 <div
                     className="squircle h-52 animate-pulse rounded-[var(--radius-card)] border border-border bg-surface"
                     aria-busy="true"
                 >
-                    <span className="sr-only">Loading Plaud connection</span>
+                    <span className="sr-only">
+                        {t("account.plaud.loading")}
+                    </span>
                 </div>
             </SettingsGroup>
         );
@@ -136,24 +149,24 @@ export function PlaudAccountSection({
     const accountName = currentEmail ? (
         <span className="font-medium text-strong">{currentEmail}</span>
     ) : (
-        "the current Plaud account"
+        t("account.plaud.currentAccount")
     );
 
     const askDisconnect = () =>
         confirm({
-            title: "Disconnect Plaud account?",
+            title: t("account.plaud.disconnectTitle"),
             description: (
                 <p>
-                    Riffado stops syncing from {accountName}. Recordings you
-                    already have stay here.
+                    {t("account.plaud.disconnectFrom")} {accountName}.{" "}
+                    {t("account.plaud.disconnectKeeps")}
                 </p>
             ),
-            confirmLabel: "Disconnect",
-            pendingLabel: "Disconnecting…",
+            confirmLabel: t("account.plaud.disconnect"),
+            pendingLabel: t("account.plaud.disconnecting"),
             destructive: true,
             onConfirm: async () => {
                 await disconnect();
-                toast.success("Plaud account disconnected");
+                toast.success(t("account.plaud.disconnected"));
                 onDisconnected?.();
                 await fetchConnection();
             },
@@ -166,17 +179,16 @@ export function PlaudAccountSection({
      */
     const askSwitch = async () => {
         const confirmed = await confirm({
-            title: "Switch Plaud account?",
+            title: t("account.plaud.switchTitle"),
             description: (
                 <p>
-                    Riffado unlinks {accountName} so you can sign in to a
-                    different Plaud account. Recordings you already have stay
-                    here; new ones come from the new account.
+                    {t("account.plaud.switchUnlinks")} {accountName}{" "}
+                    {t("account.plaud.switchSo")}
                 </p>
             ),
-            confirmLabel: "Switch account",
-            pendingLabel: "Unlinking…",
-            errorMessage: "Couldn't unlink the current account",
+            confirmLabel: t("account.plaud.switch"),
+            pendingLabel: t("account.plaud.unlinking"),
+            errorMessage: t("account.plaud.unlinkFailed"),
             onConfirm: disconnect,
         });
         if (!confirmed) return;
@@ -192,38 +204,42 @@ export function PlaudAccountSection({
           })
         : null;
     const sessionEndsOn = info?.sessionExpiresAt
-        ? formatEndDate(info.sessionExpiresAt)
+        ? formatEndDate(info.sessionExpiresAt, locale)
         : null;
 
     let status: { tone: "ready" | "working" | "attention"; text: string };
     if (connectionState === "reconnect") {
         status = {
             tone: "attention",
-            text: "Plaud stopped accepting this sign-in, so syncing is paused. Reconnect to resume. Your recordings stay put.",
+            text: t("account.plaud.statusReconnect"),
         };
     } else if (connectionState === "ending-soon") {
         status = {
             tone: "working",
-            text: `Your Plaud connection ends on ${sessionEndsOn}. Reconnect to keep syncing.`,
+            text: t("account.plaud.statusEndingSoon", {
+                date: String(sessionEndsOn),
+            }),
         };
     } else if (sessionEndsOn) {
         status = {
             tone: "ready",
-            text: `Connected until ${sessionEndsOn}. You'll sign in again after that.`,
+            text: t("account.plaud.statusConnectedUntil", {
+                date: sessionEndsOn,
+            }),
         };
     } else {
-        status = { tone: "ready", text: "Connected" };
+        status = { tone: "ready", text: t("account.plaud.statusConnected") };
     }
 
     return (
         <SettingsGroup
-            title="Sources"
-            description="New recordings reach Riffado from here"
+            title={t("account.plaud.title")}
+            description={t("account.plaud.desc")}
         >
             {info?.connected ? (
                 <SettingsCard
                     className="pb-2"
-                    title="Plaud account"
+                    title={t("account.plaud.cardTitle")}
                     description={
                         <span className="flex items-start gap-2">
                             <StatusDot tone={status.tone} className="mt-1.5" />
@@ -239,14 +255,14 @@ export function PlaudAccountSection({
                                 size="compact"
                                 onClick={() => openDialog("reconnect", "main")}
                             >
-                                Reconnect
+                                {t("account.plaud.reconnect")}
                             </Button>
                             <Button
                                 variant="quiet"
                                 size="compact"
                                 onClick={askDisconnect}
                             >
-                                Disconnect
+                                {t("account.plaud.disconnect")}
                             </Button>
                         </>
                     }
@@ -254,13 +270,13 @@ export function PlaudAccountSection({
                     <div className="flex flex-col divide-y divide-hairline border-t border-hairline">
                         <div className="flex items-center justify-between gap-4 py-1.25 text-ui">
                             <span className="shrink-0 text-subtle">
-                                Signed in as
+                                {t("account.plaud.signedInAs")}
                             </span>
                             <span className="flex min-w-0 items-center gap-1">
                                 <span className="min-w-0 truncate font-medium text-strong">
                                     {currentEmail ?? (
                                         <span className="font-normal text-subtle">
-                                            Not known
+                                            {t("account.plaud.notKnown")}
                                         </span>
                                     )}
                                 </span>
@@ -270,20 +286,30 @@ export function PlaudAccountSection({
                                     onClick={() => void askSwitch()}
                                     className="-mr-3 shrink-0 text-subtle hover:text-strong"
                                 >
-                                    Switch account
+                                    {t("account.plaud.switch")}
                                 </Button>
                             </span>
                         </div>
                         <DetailRow
-                            label="Plaud server"
-                            value={plaudServerName(info.server, info.apiBase)}
+                            label={t("account.plaud.server")}
+                            value={plaudServerName(
+                                info.server,
+                                info.apiBase,
+                                locale,
+                            )}
                         />
                         {lastSyncAt && (
                             <DetailRow
-                                label="Last sync"
+                                label={t("account.plaud.lastSync")}
                                 value={formatDistanceToNow(
                                     new Date(lastSyncAt),
-                                    { addSuffix: true },
+                                    {
+                                        addSuffix: true,
+                                        locale:
+                                            locale === "es"
+                                                ? esDateLocale
+                                                : undefined,
+                                    },
                                 )}
                             />
                         )}
@@ -291,8 +317,8 @@ export function PlaudAccountSection({
                 </SettingsCard>
             ) : (
                 <SettingsCard
-                    title="Plaud account"
-                    description="Not connected. Sign in to start syncing recordings"
+                    title={t("account.plaud.cardTitle")}
+                    description={t("account.plaud.notConnected")}
                     action={
                         <>
                             <Button
@@ -300,14 +326,14 @@ export function PlaudAccountSection({
                                 size="compact"
                                 onClick={() => openDialog("connect", "main")}
                             >
-                                Sign in with Plaud
+                                {t("account.plaud.signIn")}
                             </Button>
                             <Button
                                 variant="quiet"
                                 size="compact"
                                 onClick={() => openDialog("connect", "email")}
                             >
-                                Other ways to connect
+                                {t("account.plaud.otherWays")}
                             </Button>
                         </>
                     }

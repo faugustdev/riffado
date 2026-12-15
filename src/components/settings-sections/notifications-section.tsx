@@ -2,6 +2,7 @@
 
 import { Mail } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { SettingsGroup } from "@/components/settings/section-header";
 import {
     SettingsRow,
@@ -16,6 +17,7 @@ import { requestNotificationPermission } from "@/lib/notifications/browser";
 import { setToastSound } from "@/lib/toast";
 
 export function NotificationsSection() {
+    const { t } = useI18n();
     const {
         isLoadingSettings,
         isSavingSettings,
@@ -121,7 +123,7 @@ export function NotificationsSection() {
         if (!emailToTest) {
             setTestEmailStatus({
                 type: "error",
-                message: "Please enter an email address first",
+                message: t("account.notifications.enterEmailFirst"),
             });
             return;
         }
@@ -143,19 +145,22 @@ export function NotificationsSection() {
             if (response.ok) {
                 setTestEmailStatus({
                     type: "success",
-                    message: `Test email sent successfully to ${emailToTest}`,
+                    message: t("account.notifications.testSent", {
+                        email: emailToTest,
+                    }),
                 });
             } else {
                 setTestEmailStatus({
                     type: "error",
-                    message: data.error || "Failed to send test email",
+                    message:
+                        data.error || t("account.notifications.testFailed"),
                 });
             }
         } catch (err) {
             console.error("Error sending test email:", err);
             setTestEmailStatus({
                 type: "error",
-                message: "Failed to send test email. Please try again.",
+                message: t("account.notifications.testFailedRetry"),
             });
         } finally {
             setIsSendingTestEmail(false);
@@ -164,8 +169,8 @@ export function NotificationsSection() {
 
     return (
         <SettingsGroup
-            title="Notifications"
-            description="How Riffado tells you about new recordings and syncs"
+            title={t("account.notifications.title")}
+            description={t("account.notifications.desc")}
         >
             {isLoadingSettings ? (
                 <SettingsRowsSkeleton rows={5} />
@@ -173,27 +178,27 @@ export function NotificationsSection() {
                 <SettingsRows>
                     <ToggleRow
                         id="browser-notifications"
-                        label="Browser notifications"
-                        description="For new recordings and sync events"
+                        label={t("account.notifications.browser")}
+                        description={t("account.notifications.browserDesc")}
                         checked={browserNotifications}
                         onCheckedChange={handleBrowserNotificationsChange}
                         disabled={isSavingSettings}
                     />
                     <ToggleRow
                         id="email-notifications"
-                        label="Email notifications"
-                        description="An email for new recordings"
+                        label={t("account.notifications.email")}
+                        description={t("account.notifications.emailDesc")}
                         checked={emailNotifications}
                         onCheckedChange={handleEmailNotificationsChange}
                         disabled={isSavingSettings}
                     />
                     {emailNotifications && (
                         <SettingsRow
-                            label="Email address"
+                            label={t("account.notifications.address")}
                             description={
                                 userEmail && notificationEmail === userEmail
-                                    ? "Your account email. You can use another address"
-                                    : "Where notifications go"
+                                    ? t("account.notifications.addressAccount")
+                                    : t("account.notifications.addressWhere")
                             }
                             controlId="notification-email"
                             control={
@@ -224,8 +229,8 @@ export function NotificationsSection() {
                                 >
                                     <Mail />
                                     {isSendingTestEmail
-                                        ? "Sending…"
-                                        : "Send test email"}
+                                        ? t("account.common.sending")
+                                        : t("account.notifications.sendTest")}
                                 </Button>
                                 {testEmailStatus.type && (
                                     <p
@@ -243,16 +248,16 @@ export function NotificationsSection() {
                     )}
                     <ToggleRow
                         id="bark-notifications"
-                        label="Bark push notifications"
-                        description="A push through the Bark app for new recordings"
+                        label={t("account.notifications.bark")}
+                        description={t("account.notifications.barkDesc")}
                         checked={barkNotifications}
                         onCheckedChange={handleBarkNotificationsChange}
                         disabled={isSavingSettings}
                     />
                     {barkNotifications && (
                         <SettingsRow
-                            label="Bark push URL"
-                            description="Copy the full push URL from the Bark app"
+                            label={t("account.notifications.barkUrl")}
+                            description={t("account.notifications.barkUrlDesc")}
                             controlId="bark-push-url"
                             control={
                                 <Input
@@ -270,8 +275,8 @@ export function NotificationsSection() {
                     )}
                     <ToggleRow
                         id="notification-sound"
-                        label="Notification sound"
-                        description="A short sound for errors and new recordings"
+                        label={t("account.notifications.sound")}
+                        description={t("account.notifications.soundDesc")}
                         checked={notificationSound}
                         onCheckedChange={(checked) => {
                             setNotificationSound(checked);
@@ -282,8 +287,8 @@ export function NotificationsSection() {
                     />
                     <ToggleRow
                         id="marketing-email-consent"
-                        label="Product updates"
-                        description="Occasional emails about new features and releases"
+                        label={t("account.notifications.updates")}
+                        description={t("account.notifications.updatesDesc")}
                         checked={marketingEmailConsent}
                         onCheckedChange={(checked) => {
                             setMarketingEmailConsent(checked);

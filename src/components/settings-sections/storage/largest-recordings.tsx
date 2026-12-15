@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useI18n } from "@/components/i18n-provider";
 import { displayTitle } from "@/components/recording/format";
 import { BREAKDOWN_COLORS } from "@/components/settings-sections/storage/breakdown-bar";
 import { formatBytes } from "@/lib/format-bytes";
@@ -24,16 +25,17 @@ interface LargestRecordingsProps {
  * cleanup small and reversible (preview before delete).
  */
 export function LargestRecordings({ items }: LargestRecordingsProps) {
+    const { t } = useI18n();
     if (items.length === 0) return null;
 
     return (
         <div className="flex flex-col gap-2">
             <div className="flex flex-col gap-0.5">
                 <h3 className="text-row font-semibold text-strong">
-                    Largest recordings
+                    {t("account.largest.title")}
                 </h3>
                 <p className="text-ui text-subtle">
-                    Open one to listen before you delete it
+                    {t("account.largest.desc")}
                 </p>
             </div>
             <ul className="flex flex-col divide-y divide-hairline border-y border-hairline">

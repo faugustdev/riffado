@@ -3,9 +3,11 @@
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { cn } from "@/lib/utils";
 
 export function ThemeToggle({ className }: { className?: string }) {
+    const { t } = useI18n();
     const { setTheme, resolvedTheme } = useTheme();
     const [mounted, setMounted] = useState(false);
 
@@ -35,7 +37,9 @@ export function ThemeToggle({ className }: { className?: string }) {
     }
 
     const isDark = resolvedTheme === "dark";
-    const nextLabel = isDark ? "Switch to light theme" : "Switch to dark theme";
+    const nextLabel = isDark
+        ? t("dashboard.theme.toLight")
+        : t("dashboard.theme.toDark");
 
     return (
         <button

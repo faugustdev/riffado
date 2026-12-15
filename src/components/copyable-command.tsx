@@ -2,6 +2,7 @@
 
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 
 /**
  * Single-line shell command with a copy-to-clipboard button. Styled to
@@ -20,6 +21,7 @@ export function CopyableCommand({
     command: string;
     ariaLabel?: string;
 }) {
+    const { t } = useI18n();
     const [copied, setCopied] = useState(false);
     // Tracked so we can cancel a pending "flip back to Copy" timer if
     // the component unmounts (route change, parent re-render) before
@@ -70,18 +72,18 @@ export function CopyableCommand({
                 <button
                     type="button"
                     onClick={handleCopy}
-                    aria-label={ariaLabel ?? "Copy command"}
+                    aria-label={ariaLabel ?? t("dashboard.copy.copyCommand")}
                     className="shrink-0 inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 transition-colors"
                 >
                     {copied ? (
                         <>
                             <Check className="size-3.5 text-green-400" />
-                            <span>Copied</span>
+                            <span>{t("dashboard.copy.copied")}</span>
                         </>
                     ) : (
                         <>
                             <Copy className="size-3.5" />
-                            <span>Copy</span>
+                            <span>{t("dashboard.copy.copy")}</span>
                         </>
                     )}
                 </button>

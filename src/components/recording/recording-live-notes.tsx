@@ -9,6 +9,7 @@ import {
     Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { getApiErrorMessage } from "@/lib/api-errors";
 import {
@@ -37,6 +38,7 @@ export function RecordingLiveNotes({
     currentTime,
     onPlayFrom,
 }: RecordingLiveNotesProps) {
+    const { t } = useI18n();
     const [highlights, setHighlights] = useState<RecordingHighlight[]>([]);
     const [slides, setSlides] = useState<RecordingSlideCapture[]>([]);
     const [expanded, setExpanded] = useState(false);
@@ -101,7 +103,10 @@ export function RecordingLiveNotes({
             );
             if (!response.ok) {
                 throw new Error(
-                    await getApiErrorMessage(response, "Failed to save notes"),
+                    await getApiErrorMessage(
+                        response,
+                        t("player.liveNotes.saveFailed"),
+                    ),
                 );
             }
             const data = (await response.json()) as {
@@ -112,7 +117,9 @@ export function RecordingLiveNotes({
             setSlides(data.slides);
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Failed to save notes",
+                err instanceof Error
+                    ? err.message
+                    : t("player.liveNotes.saveFailed"),
             );
         } finally {
             setSaving(false);
@@ -144,7 +151,7 @@ export function RecordingLiveNotes({
                 onProgress: (info) => setOcrProgress(info),
             });
             if (!extracted.text.trim()) {
-                toast.warning("No readable text detected in that image.");
+                toast.warning(t("dashboard.recorder.noReadableText"));
                 return;
             }
             const label =
@@ -164,11 +171,15 @@ export function RecordingLiveNotes({
             await persist(highlights, nextSlides);
             setExpanded(true);
             toast.success(
-                `Slide OCR saved (${extracted.lineCount} lines). Included in future summaries.`,
+                t("player.liveNotes.slideOcrSaved", {
+                    count: extracted.lineCount,
+                }),
             );
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Local OCR failed",
+                err instanceof Error
+                    ? err.message
+                    : t("dashboard.recorder.ocrFailed"),
             );
         } finally {
             setOcrProgress(null);
@@ -187,7 +198,7 @@ export function RecordingLiveNotes({
                 >
                     <Bookmark className="size-3.5 text-muted-foreground" />
                     <span>
-                        Highlights &amp; slides (OCR)
+                        {t("liveNotes.title")}
                         {totalCount > 0 ? ` (${totalCount})` : ""}
                     </span>
                     {expanded ? (
@@ -204,7 +215,7 @@ export function RecordingLiveNotes({
                         size="compact"
                         disabled={ocrProgress !== null || saving}
                         onClick={() => fileInputRef.current?.click()}
-                        title="Extract text from a slide or whiteboard image locally with PP-OCRv6 ($0) and inject it into AI summaries"
+                        title={t("player.liveNotes.addSlideTitle")}
                     >
                         {ocrProgress ? (
                             <>
@@ -213,12 +224,12 @@ export function RecordingLiveNotes({
                                 typeof ocrProgress.progress === "number" &&
                                 ocrProgress.progress > 0
                                     ? `OCR (${ocrProgress.progress}%)…`
-                                    : "Reading slide…"}
+                                    : t("liveNotes.readingSlide")}
                             </>
                         ) : (
                             <>
                                 <ImagePlus className="size-3.5" />
-                                Add slide (OCR)
+                                {t("liveNotes.addSlide")}
                             </>
                         )}
                     </Button>
@@ -250,8 +261,12 @@ export function RecordingLiveNotes({
                             value={draft}
                             disabled={saving}
                             onChange={(e) => setDraft(e.target.value)}
-                            placeholder={`Add highlight at ${formatSegmentTimestamp(Math.round(currentTime))}…`}
-                            aria-label="Add highlight note"
+                            placeholder={t("liveNotes.placeholder", {
+                                time: formatSegmentTimestamp(
+                                    Math.round(currentTime),
+                                ),
+                            })}
+                            aria-label={t("liveNotes.inputAria")}
                             className="h-8 flex-1 rounded-[var(--radius-small)] border border-input bg-background px-2.5 text-xs text-strong outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                         />
                         <Button
@@ -261,7 +276,7 @@ export function RecordingLiveNotes({
                             disabled={saving || !draft.trim()}
                             className="h-8 text-xs"
                         >
-                            Add
+                            {t("liveNotes.add")}
                         </Button>
                     </form>
 
@@ -286,7 +301,9 @@ export function RecordingLiveNotes({
                             </div>
                             <button
                                 type="button"
-                                aria-label="Delete highlight"
+                                aria-label={t(
+                                    "player.liveNotes.deleteHighlightAria",
+                                )}
                                 disabled={saving}
                                 onClick={() =>
                                     void persist(
@@ -329,7 +346,9 @@ export function RecordingLiveNotes({
                             </div>
                             <button
                                 type="button"
-                                aria-label="Delete slide"
+                                aria-label={t(
+                                    "player.liveNotes.deleteSlideAria",
+                                )}
                                 disabled={saving}
                                 onClick={() =>
                                     void persist(
@@ -346,9 +365,7 @@ export function RecordingLiveNotes({
 
                     {totalCount > 0 ? (
                         <p className="text-[11px] text-muted-foreground">
-                            Saved highlights and OCR slide text are
-                            automatically included when generating summaries,
-                            mind maps, or Ask AI answers.
+                            {t("liveNotes.hint")}
                         </p>
                     ) : null}
                 </div>

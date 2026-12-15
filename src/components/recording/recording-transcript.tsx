@@ -8,6 +8,7 @@ import {
     browserPhaseLabel,
     TranscribeInBrowserButton,
 } from "@/components/dashboard/transcribe-in-browser-button";
+import { useI18n } from "@/components/i18n-provider";
 import {
     countWords,
     languageName,
@@ -156,13 +157,14 @@ export function TranscribePrompt({
     onTranscribe,
     onTranscribeInBrowser,
 }: TranscribeOptions & { message: string }) {
+    const { t, locale } = useI18n();
     if (isTranscribing || browserPhase !== "idle") {
         return (
             <div className="flex flex-col gap-4">
                 <StatusLine tone="working" className="text-ui text-subtle">
                     {browserPhase !== "idle"
-                        ? browserPhaseLabel(browserPhase)
-                        : "Transcribing…"}
+                        ? browserPhaseLabel(browserPhase, locale)
+                        : t("transcript.transcribing")}
                 </StatusLine>
                 {browserPhase === "transcribing" && browserPartialText ? (
                     <p className="squircle rounded-[var(--radius-control)] border border-border bg-surface/60 px-4 py-3 text-transcript text-subtle">
@@ -180,7 +182,7 @@ export function TranscribePrompt({
             <div className="flex flex-wrap gap-2">
                 {hasProvider ? (
                     <Button variant="ink" size="compact" onClick={onTranscribe}>
-                        Transcribe
+                        {t("transcript.transcribe")}
                     </Button>
                 ) : null}
                 <TranscribeInBrowserButton
@@ -192,15 +194,13 @@ export function TranscribePrompt({
                 {hasProvider ? null : (
                     <Button variant="quiet" size="compact" asChild>
                         <Link href="/settings#transcription">
-                            Add a provider
+                            {t("transcript.addProvider")}
                         </Link>
                     </Button>
                 )}
             </div>
             <p className="max-w-prose text-small text-muted-foreground">
-                In your browser, the audio stays on this device and no API key
-                is needed. Uses WebGPU when available (with WASM fallback) and
-                caches Whisper locally after the first download.
+                {t("transcript.browserHint")}
             </p>
         </div>
     );
@@ -265,20 +265,28 @@ function buildRenderBlocks(active: RecordingTranscript): RenderBlock[] {
     });
 }
 
-function cleanProgressLabel(progress: BrowserCleanProgress): string {
+type Translate = ReturnType<typeof useI18n>["t"];
+
+function cleanProgressLabel(
+    progress: BrowserCleanProgress,
+    t: Translate,
+): string {
     if (progress.status === "loading-model") {
         return typeof progress.progress === "number"
-            ? `Loading S1-mini (${progress.progress}%)…`
-            : "Loading S1-mini (one-time download)…";
+            ? t("transcript.cleanLoadingModel", { pct: progress.progress })
+            : t("transcript.cleanLoadingOnce");
     }
     if (
         progress.currentChunk &&
         progress.totalChunks &&
         progress.totalChunks > 1
     ) {
-        return `Cleaning ${progress.currentChunk}/${progress.totalChunks}…`;
+        return t("transcript.cleaningChunk", {
+            current: progress.currentChunk,
+            total: progress.totalChunks,
+        });
     }
-    return "Cleaning in browser…";
+    return t("transcript.cleaning");
 }
 
 /** Transcript tab: readable blocks with timestamps, inline speaker rename, and local cleanup. */
@@ -292,6 +300,7 @@ export function RecordingTranscriptTab({
     onTranscriptUpdated,
     ...transcribe
 }: Props) {
+    const { t, locale } = useI18n();
     const [editingSpeaker, setEditingSpeaker] = useState<string | null>(null);
     const [draftSpeakerName, setDraftSpeakerName] = useState("");
     const [savingSpeaker, setSavingSpeaker] = useState(false);
@@ -331,7 +340,10 @@ export function RecordingTranscriptTab({
         !active?.text
     ) {
         return (
-            <TranscribePrompt message="Not transcribed yet" {...transcribe} />
+            <TranscribePrompt
+                message={t("transcript.notTranscribed")}
+                {...transcribe}
+            />
         );
     }
 
@@ -361,7 +373,9 @@ export function RecordingTranscriptTab({
             setShowTranslated(true);
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Local translation failed",
+                err instanceof Error
+                    ? err.message
+                    : t("transcript.localTranslationFailed"),
             );
         } finally {
             setTranslateProgress(null);
@@ -371,8 +385,12 @@ export function RecordingTranscriptTab({
     const hasTimes = blocks.some((b) => b.time !== null);
     const words = blocks.reduce((sum, b) => sum + countWords(b.text), 0);
     const facts = [
-        active.language ? languageName(active.language) : null,
-        `${words.toLocaleString("en")} ${words === 1 ? "word" : "words"}`,
+        active.language ? languageName(active.language, locale) : null,
+        words === 1
+            ? t("transcript.wordCountOne")
+            : t("transcript.wordCount", {
+                  count: words.toLocaleString(locale),
+              }),
     ].filter((f): f is string => f !== null);
 
     const speakerOrder = new Map<string, number>();
@@ -411,7 +429,7 @@ export function RecordingTranscriptTab({
                 throw new Error(
                     await getApiErrorMessage(
                         response,
-                        "Failed to rename speaker",
+                        t("transcript.renameSpeakerFailed"),
                     ),
                 );
             }
@@ -423,10 +441,12 @@ export function RecordingTranscriptTab({
                 speakerNames: data.speakerNames,
             });
             setEditingSpeaker(null);
-            toast.success("Speaker renamed");
+            toast.success(t("transcript.speakerRenamed"));
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Failed to rename speaker",
+                err instanceof Error
+                    ? err.message
+                    : t("transcript.renameSpeakerFailed"),
             );
         } finally {
             setSavingSpeaker(false);
@@ -464,7 +484,7 @@ export function RecordingTranscriptTab({
                 throw new Error(
                     await getApiErrorMessage(
                         response,
-                        "Failed to save cleaned transcript",
+                        t("transcript.saveCleanFailed"),
                     ),
                 );
             }
@@ -473,10 +493,12 @@ export function RecordingTranscriptTab({
                 text: result.text,
                 ...(result.segments ? { segments: result.segments } : {}),
             });
-            toast.success("Transcript cleaned in browser");
+            toast.success(t("transcript.cleanedInBrowser"));
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Browser cleanup failed",
+                err instanceof Error
+                    ? err.message
+                    : t("transcript.cleanFailed"),
             );
         } finally {
             setCleaning(null);
@@ -510,12 +532,12 @@ export function RecordingTranscriptTab({
             <div className="flex flex-wrap items-center justify-between gap-2">
                 {transcripts.length > 1 ? (
                     <FilterGroup
-                        aria-label="Transcript source"
+                        aria-label={t("transcript.sourceAria")}
                         value={active.source}
                         onValueChange={onSelectSource}
-                        options={transcripts.map((t) => ({
-                            value: t.source,
-                            label: transcriptSourceLabel(t.source),
+                        options={transcripts.map((item) => ({
+                            value: item.source,
+                            label: transcriptSourceLabel(item.source, locale),
                         }))}
                     />
                 ) : (
@@ -534,6 +556,7 @@ export function RecordingTranscriptTab({
                             activeTranslation
                                 ? translationLanguageLabel(
                                       activeTranslation.toLang,
+                                      locale,
                                   )
                                 : null
                         }
@@ -553,17 +576,17 @@ export function RecordingTranscriptTab({
                             disabled={
                                 cleaning !== null || translateProgress !== null
                             }
-                            title="Clean filler words and punctuation locally in your browser with S1-mini ($0, ~350 MB one-time download)."
+                            title={t("transcript.cleanTooltip")}
                         >
                             {cleaning ? (
                                 <>
                                     <Loader2 className="size-3.5 animate-spin" />
-                                    {cleanProgressLabel(cleaning)}
+                                    {cleanProgressLabel(cleaning, t)}
                                 </>
                             ) : (
                                 <>
                                     <Sparkles className="size-3.5" />
-                                    Clean in browser
+                                    {t("transcript.cleanInBrowser")}
                                 </>
                             )}
                         </Button>
@@ -574,7 +597,7 @@ export function RecordingTranscriptTab({
             {cleaning && cleanPartial ? (
                 <div className="squircle flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-border bg-surface/60 px-4 py-3">
                     <span className="text-xs font-medium text-muted-foreground">
-                        Local preview (S1-mini)
+                        {t("transcript.localPreview")}
                     </span>
                     <p className="whitespace-pre-wrap text-small text-subtle">
                         {cleanPartial}
@@ -636,7 +659,12 @@ export function RecordingTranscriptTab({
                                                 value={draftSpeakerName}
                                                 disabled={savingSpeaker}
                                                 maxLength={80}
-                                                aria-label={`Rename ${block.displaySpeaker}`}
+                                                aria-label={t(
+                                                    "transcript.renameSpeakerAria",
+                                                    {
+                                                        name: block.displaySpeaker,
+                                                    },
+                                                )}
                                                 onChange={(e) =>
                                                     setDraftSpeakerName(
                                                         e.target.value,
@@ -654,7 +682,9 @@ export function RecordingTranscriptTab({
                                                 variant="quiet"
                                                 size="icon-compact"
                                                 disabled={savingSpeaker}
-                                                aria-label="Save speaker name"
+                                                aria-label={t(
+                                                    "transcript.saveSpeakerNameAria",
+                                                )}
                                             >
                                                 <Check className="size-3.5" />
                                             </Button>
@@ -666,7 +696,9 @@ export function RecordingTranscriptTab({
                                                 onClick={() =>
                                                     setEditingSpeaker(null)
                                                 }
-                                                aria-label="Cancel rename"
+                                                aria-label={t(
+                                                    "transcript.cancelRenameAria",
+                                                )}
                                             >
                                                 <X className="size-3.5" />
                                             </Button>
@@ -684,7 +716,9 @@ export function RecordingTranscriptTab({
                                                 "group inline-flex w-fit items-center gap-1.5 pt-1 text-left text-small font-semibold outline-none hover:underline focus-visible:underline",
                                                 speakerColor,
                                             )}
-                                            title="Click to rename speaker"
+                                            title={t(
+                                                "transcript.clickToRename",
+                                            )}
                                         >
                                             <span>{block.displaySpeaker}</span>
                                             <Pencil
@@ -739,6 +773,7 @@ function TimestampButton({
     active?: boolean;
     onPlayFrom?: (seconds: number) => void;
 }) {
+    const { t } = useI18n();
     if (!onPlayFrom) {
         return (
             <span className="block pt-1.5 text-small tabular-nums text-muted-foreground select-none">
@@ -750,7 +785,7 @@ function TimestampButton({
         <button
             type="button"
             onClick={() => onPlayFrom(seconds)}
-            aria-label={`Play from ${time}`}
+            aria-label={t("transcript.playFromAria", { time })}
             className={cn(
                 "squircle relative -ml-1.5 mt-0.5 rounded-[var(--radius-small)] px-1.5 py-1 text-small tabular-nums outline-none transition-colors select-none hover:bg-accent hover:text-strong focus-visible:text-strong focus-visible:ring-[3px] focus-visible:ring-ring/50",
                 active ? "font-semibold text-strong" : "text-muted-foreground",

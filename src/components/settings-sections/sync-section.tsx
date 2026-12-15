@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsSelectTrigger } from "@/components/settings/settings-select";
 import {
@@ -18,23 +19,8 @@ import {
 import { useSettings } from "@/hooks/use-settings";
 import { toast } from "@/lib/toast";
 
-const syncIntervalPresets = [
-    { label: "1 minute", value: 60 * 1000 },
-    { label: "2 minutes", value: 2 * 60 * 1000 },
-    { label: "5 minutes", value: 5 * 60 * 1000 },
-    { label: "10 minutes", value: 10 * 60 * 1000 },
-    { label: "15 minutes", value: 15 * 60 * 1000 },
-    { label: "30 minutes", value: 30 * 60 * 1000 },
-    { label: "1 hour", value: 60 * 60 * 1000 },
-];
-
-const getSyncIntervalLabel = (value: number) => {
-    return (
-        syncIntervalPresets.find((p) => p.value === value)?.label || "Custom"
-    );
-};
-
 export function SyncSection() {
+    const { t } = useI18n();
     const { isLoadingSettings, isSavingSettings, setIsLoadingSettings } =
         useSettings();
     const [syncInterval, setSyncInterval] = useState(300000);
@@ -42,6 +28,23 @@ export function SyncSection() {
     const [syncOnMount, setSyncOnMount] = useState(true);
     const [syncOnVisibilityChange, setSyncOnVisibilityChange] = useState(true);
     const [syncNotifications, setSyncNotifications] = useState(true);
+
+    const syncIntervalPresets = [
+        { label: t("account.sync.interval1Min"), value: 60 * 1000 },
+        { label: t("account.sync.interval2Min"), value: 2 * 60 * 1000 },
+        { label: t("account.sync.interval5Min"), value: 5 * 60 * 1000 },
+        { label: t("account.sync.interval10Min"), value: 10 * 60 * 1000 },
+        { label: t("account.sync.interval15Min"), value: 15 * 60 * 1000 },
+        { label: t("account.sync.interval30Min"), value: 30 * 60 * 1000 },
+        { label: t("account.sync.interval1Hour"), value: 60 * 60 * 1000 },
+    ];
+
+    const getSyncIntervalLabel = (value: number) => {
+        return (
+            syncIntervalPresets.find((p) => p.value === value)?.label ||
+            t("account.sync.intervalCustom")
+        );
+    };
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -126,20 +129,20 @@ export function SyncSection() {
                 const prev = previousValues.syncNotifications;
                 if (typeof prev === "boolean") setSyncNotifications(prev);
             }
-            toast.error("Failed to save settings. Changes reverted.");
+            toast.error(t("settings.display.saveError"));
         }
     };
 
     return (
-        <SettingsGroup title="Sync">
+        <SettingsGroup title={t("account.sync.title")}>
             {isLoadingSettings ? (
                 <SettingsRowsSkeleton rows={5} />
             ) : (
                 <SettingsRows>
                     <ToggleRow
                         id="auto-sync"
-                        label="Sync automatically"
-                        description="Checks your Plaud account for new recordings"
+                        label={t("account.sync.auto")}
+                        description={t("account.sync.autoDesc")}
                         checked={autoSyncEnabled}
                         onCheckedChange={(checked) => {
                             setAutoSyncEnabled(checked);
@@ -152,8 +155,8 @@ export function SyncSection() {
 
                     {autoSyncEnabled && (
                         <SettingsRow
-                            label="Every"
-                            description="How often Riffado checks"
+                            label={t("account.sync.every")}
+                            description={t("account.sync.everyDesc")}
                             controlId="sync-interval"
                             control={
                                 <Select
@@ -190,8 +193,8 @@ export function SyncSection() {
                     {autoSyncEnabled && (
                         <ToggleRow
                             id="sync-on-mount"
-                            label="Sync when Riffado opens"
-                            description="Catches up as soon as you open the app"
+                            label={t("account.sync.onMount")}
+                            description={t("account.sync.onMountDesc")}
                             checked={syncOnMount}
                             onCheckedChange={(checked) => {
                                 setSyncOnMount(checked);
@@ -206,8 +209,8 @@ export function SyncSection() {
                     {autoSyncEnabled && (
                         <ToggleRow
                             id="sync-on-visibility"
-                            label="Sync when you come back"
-                            description="Checks again when you return to this tab"
+                            label={t("account.sync.onReturn")}
+                            description={t("account.sync.onReturnDesc")}
                             checked={syncOnVisibilityChange}
                             onCheckedChange={(checked) => {
                                 setSyncOnVisibilityChange(checked);
@@ -221,8 +224,8 @@ export function SyncSection() {
 
                     <ToggleRow
                         id="sync-notifications"
-                        label="Sync notifications"
-                        description="A message when a sync finishes"
+                        label={t("account.sync.notifications")}
+                        description={t("account.sync.notificationsDesc")}
                         checked={syncNotifications}
                         onCheckedChange={(checked) => {
                             setSyncNotifications(checked);

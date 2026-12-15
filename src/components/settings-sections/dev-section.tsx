@@ -2,6 +2,7 @@
 
 import { CheckCircle2, Loader2, RefreshCw, XCircle } from "lucide-react";
 import { useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ interface PlaudInfo {
 }
 
 export function DevSection() {
+    const { t } = useI18n();
     const [plaudInfo, setPlaudInfo] = useState<PlaudInfo | null>(null);
     const [isLoadingPlaud, setIsLoadingPlaud] = useState(false);
 
@@ -42,15 +44,25 @@ export function DevSection() {
             const data = (await res.json()) as PlaudInfo;
             setPlaudInfo(data);
             if (data.connected && data.reachable) {
-                toast.success(`Plaud reachable (${data.latencyMs}ms)`);
+                toast.success(
+                    t("account.dev.reachableToast", {
+                        ms: String(data.latencyMs),
+                    }),
+                );
             } else if (data.connected && !data.reachable) {
-                toast.error(`Plaud unreachable: ${data.error ?? "unknown"}`);
+                toast.error(
+                    t("account.dev.unreachableToast", {
+                        reason: data.error ?? t("account.dev.unknown"),
+                    }),
+                );
             } else {
-                toast.info("No Plaud connection stored");
+                toast.info(t("account.dev.noneStored"));
             }
         } catch (error) {
             toast.error(
-                error instanceof Error ? error.message : "Request failed",
+                error instanceof Error
+                    ? error.message
+                    : t("account.dev.requestFailed"),
             );
         } finally {
             setIsLoadingPlaud(false);
@@ -59,8 +71,8 @@ export function DevSection() {
 
     return (
         <SettingsGroup
-            title="Plaud connection"
-            description="Probes the stored bearer token against the stored API base and reports counts"
+            title={t("account.dev.title")}
+            description={t("account.dev.desc")}
             action={
                 <Button
                     onClick={fetchPlaudInfo}
@@ -73,19 +85,21 @@ export function DevSection() {
                     ) : (
                         <RefreshCw />
                     )}
-                    Probe
+                    {t("account.dev.probe")}
                 </Button>
             }
         >
             <SettingsCard tone="quiet">
                 {!plaudInfo && (
-                    <p className="text-ui text-subtle">Not probed yet</p>
+                    <p className="text-ui text-subtle">
+                        {t("account.dev.notProbed")}
+                    </p>
                 )}
                 {plaudInfo && (
                     <div className="space-y-2 text-sm">
                         {!plaudInfo.connected ? (
                             <p className="text-muted-foreground">
-                                No connection stored for this user.
+                                {t("account.dev.noConnection")}
                             </p>
                         ) : (
                             <>
@@ -97,13 +111,21 @@ export function DevSection() {
                                     )}
                                     <span>
                                         {plaudInfo.reachable
-                                            ? `Reachable in ${plaudInfo.latencyMs}ms`
-                                            : `Unreachable: ${plaudInfo.error ?? "unknown"}`}
+                                            ? t("account.dev.reachableIn", {
+                                                  ms: String(
+                                                      plaudInfo.latencyMs,
+                                                  ),
+                                              })
+                                            : t("account.dev.unreachable", {
+                                                  reason:
+                                                      plaudInfo.error ??
+                                                      t("account.dev.unknown"),
+                                              })}
                                     </span>
                                 </div>
                                 <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 font-mono text-xs">
                                     <dt className="text-muted-foreground">
-                                        server
+                                        {t("account.dev.fieldServer")}
                                     </dt>
                                     <dd>{plaudInfo.connection?.server}</dd>
                                     <dt className="text-muted-foreground">
@@ -113,27 +135,27 @@ export function DevSection() {
                                         {plaudInfo.connection?.apiBase}
                                     </dd>
                                     <dt className="text-muted-foreground">
-                                        email
+                                        {t("account.dev.fieldEmail")}
                                     </dt>
                                     <dd>
                                         {plaudInfo.connection?.plaudEmail ??
                                             "—"}
                                     </dd>
                                     <dt className="text-muted-foreground">
-                                        devices
+                                        {t("account.dev.fieldDevices")}
                                     </dt>
                                     <dd>
                                         {plaudInfo.stats?.deviceCount ?? "—"}
                                     </dd>
                                     <dt className="text-muted-foreground">
-                                        recordings (active)
+                                        {t("account.dev.fieldRecordingsActive")}
                                     </dt>
                                     <dd>
                                         {plaudInfo.stats
                                             ?.activeRecordingCount ?? "—"}
                                     </dd>
                                     <dt className="text-muted-foreground">
-                                        recordings (trash)
+                                        {t("account.dev.fieldRecordingsTrash")}
                                     </dt>
                                     <dd>
                                         {plaudInfo.stats

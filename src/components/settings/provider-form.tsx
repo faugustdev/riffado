@@ -2,6 +2,7 @@
 
 import type * as React from "react";
 import { useEffect, useId, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import {
     Checkbox,
     dialogInputClass,
@@ -25,35 +26,57 @@ import {
     supportsEnhancement,
     type TranscriptionStyle,
 } from "@/lib/ai/provider-presets";
+import {
+    type MessageKey,
+    translateMessage,
+    type UiLocale,
+} from "@/lib/i18n/messages";
 import { cn } from "@/lib/utils";
 
 /** Preset name of the "Another service" choice. */
 export const CUSTOM_PRESET = "Custom";
 
-/** Two-letter mark and one-line description for each preset tile. */
-const PRESET_TILES: Record<string, { mark: string; description: string }> = {
-    OpenAI: { mark: "OA", description: "Whisper and GPT-4o models" },
-    Groq: { mark: "GQ", description: "Fast Whisper models" },
-    "Together AI": { mark: "TA", description: "Whisper and Parakeet" },
-    OpenRouter: { mark: "OR", description: "Many models with one key" },
-    MiniMax: { mark: "MM", description: "ASR 1.0 and M4 models" },
-    "Zhipu GLM": { mark: "GL", description: "GLM-ASR and GLM-4.5" },
-    "Xiaomi MiMo": { mark: "MI", description: "MiMo audio and chat models" },
-    "Google Gemini": { mark: "GE", description: "Gemini models" },
-    ElevenLabs: { mark: "EL", description: "Scribe. Transcription only" },
-    "LM Studio": { mark: "LM", description: "Nothing leaves your network" },
-    Ollama: { mark: "OL", description: "Nothing leaves your network" },
-};
+/** Two-letter mark and the tile description's message for each preset. */
+const PRESET_TILES: Record<string, { mark: string; description: MessageKey }> =
+    {
+        OpenAI: { mark: "OA", description: "providers.preset.openai" },
+        Groq: { mark: "GQ", description: "providers.preset.groq" },
+        "Together AI": { mark: "TA", description: "providers.preset.together" },
+        OpenRouter: {
+            mark: "OR",
+            description: "providers.preset.openrouter",
+        },
+        MiniMax: { mark: "MM", description: "providers.preset.minimax" },
+        "Zhipu GLM": { mark: "GL", description: "providers.preset.zhipu" },
+        "Xiaomi MiMo": { mark: "MI", description: "providers.preset.mimo" },
+        "Google Gemini": {
+            mark: "GE",
+            description: "providers.preset.gemini",
+        },
+        ElevenLabs: {
+            mark: "EL",
+            description: "providers.preset.elevenlabs",
+        },
+        "LM Studio": { mark: "LM", description: "providers.preset.local" },
+        Ollama: { mark: "OL", description: "providers.preset.local" },
+    };
 
 const TRANSCRIPTION_STYLE_OPTIONS: ReadonlyArray<{
     value: TranscriptionStyle;
-    label: string;
+    /** Message key for a label with words, or null when `plain` is shown as-is. */
+    label: MessageKey | null;
+    /** A brand and its endpoint path, which have nothing to translate. */
+    plain?: string;
 }> = [
-    { value: "whisper", label: "Whisper (/audio/transcriptions)" },
-    { value: "chat", label: "Chat audio (/chat/completions)" },
-    { value: "minimax", label: "MiniMax (/speech_to_text)" },
-    { value: "gemini", label: "Google Gemini" },
-    { value: "elevenlabs", label: "ElevenLabs Scribe" },
+    {
+        value: "whisper",
+        label: null,
+        plain: "Whisper (/audio/transcriptions)",
+    },
+    { value: "chat", label: "providers.form.styleChatAudio" },
+    { value: "minimax", label: null, plain: "MiniMax (/speech_to_text)" },
+    { value: "gemini", label: null, plain: "Google Gemini" },
+    { value: "elevenlabs", label: null, plain: "ElevenLabs Scribe" },
 ];
 
 const CUSTOM_ENHANCEMENT_SENTINEL = "__custom_enhancement__";
@@ -70,10 +93,11 @@ export function TranscriptionStyleSelect({
     disabled?: boolean;
     error?: string | null;
 }) {
+    const { t } = useI18n();
     const fieldId = useId();
     return (
         <Field
-            label="Transcription API"
+            label={t("providers.form.styleLabel")}
             id={fieldId}
             error={error ?? undefined}
         >
@@ -87,12 +111,14 @@ export function TranscriptionStyleSelect({
                     aria-invalid={error ? true : undefined}
                     className="h-10 w-full rounded-[var(--radius-inner)] border-input text-small font-normal data-[size=default]:h-10"
                 >
-                    <SelectValue placeholder="Pick a transcription API" />
+                    <SelectValue
+                        placeholder={t("providers.form.stylePlaceholder")}
+                    />
                 </SettingsSelectTrigger>
                 <SelectContent>
                     {TRANSCRIPTION_STYLE_OPTIONS.map((option) => (
                         <SelectItem key={option.value} value={option.value}>
-                            {option.label}
+                            {option.label ? t(option.label) : option.plain}
                         </SelectItem>
                     ))}
                 </SelectContent>
@@ -113,6 +139,7 @@ export function EnhancementModelPicker({
     onChange: (value: string) => void;
     disabled?: boolean;
 }) {
+    const { t } = useI18n();
     const fieldId = useId();
     const options = preset?.knownEnhancementModels ?? [];
     const hasOptions = options.length > 0;
@@ -145,7 +172,7 @@ export function EnhancementModelPicker({
     };
 
     return (
-        <Field label="Summary & chat model" id={fieldId}>
+        <Field label={t("providers.form.enhancementLabel")} id={fieldId}>
             {hasOptions && !useCustom ? (
                 <Select
                     value={value || undefined}
@@ -156,7 +183,11 @@ export function EnhancementModelPicker({
                         id={fieldId}
                         className="h-10 w-full rounded-[var(--radius-inner)] border-input font-mono text-small font-normal data-[size=default]:h-10"
                     >
-                        <SelectValue placeholder="Pick a summary model" />
+                        <SelectValue
+                            placeholder={t(
+                                "providers.form.enhancementPlaceholder",
+                            )}
+                        />
                     </SettingsSelectTrigger>
                     <SelectContent>
                         {options.map((modelId) => (
@@ -165,7 +196,7 @@ export function EnhancementModelPicker({
                             </SelectItem>
                         ))}
                         <SelectItem value={CUSTOM_ENHANCEMENT_SENTINEL}>
-                            Type a model name…
+                            {t("providers.form.typeModelName")}
                         </SelectItem>
                     </SelectContent>
                 </Select>
@@ -194,7 +225,7 @@ export function EnhancementModelPicker({
                                 onChange(options[0] ?? "");
                             }}
                         >
-                            Pick from the list instead
+                            {t("providers.form.pickFromList")}
                         </button>
                     )}
                 </div>
@@ -204,16 +235,23 @@ export function EnhancementModelPicker({
 }
 
 /** Tile copy for a preset; unknown names get their first two letters. */
-export function presetTile(name: string): {
+export function presetTile(
+    name: string,
+    locale: UiLocale = "en",
+): {
     mark: string;
     description: string;
 } {
-    return (
-        PRESET_TILES[name] ?? {
-            mark: name.slice(0, 2).toUpperCase(),
-            description: "",
-        }
-    );
+    const tile = PRESET_TILES[name];
+    return tile
+        ? {
+              mark: tile.mark,
+              description: translateMessage(locale, tile.description),
+          }
+        : {
+              mark: name.slice(0, 2).toUpperCase(),
+              description: "",
+          };
 }
 
 /**
@@ -276,20 +314,34 @@ function summariesDefaultName(
  * The line under "Transcription" / "Summaries and titles" in the Use it
  * for list: what ticking (or unticking) the box does to the defaults.
  */
-export function defaultChangeLine({
-    checked,
-    isCurrent,
-    otherDefault,
-}: {
-    checked: boolean;
-    /** This provider is the default for this use right now. */
-    isCurrent: boolean;
-    /** Name of the provider that is the default now, if another one. */
-    otherDefault: string | null;
-}): string {
-    if (isCurrent) return checked ? "Your default" : "Stops being your default";
-    if (otherDefault) return `Replaces ${otherDefault} as your default`;
-    return "Becomes your default";
+export function defaultChangeLine(
+    {
+        checked,
+        isCurrent,
+        otherDefault,
+    }: {
+        checked: boolean;
+        /** This provider is the default for this use right now. */
+        isCurrent: boolean;
+        /** Name of the provider that is the default now, if another one. */
+        otherDefault: string | null;
+    },
+    locale: UiLocale = "en",
+): string {
+    if (isCurrent) {
+        return translateMessage(
+            locale,
+            checked
+                ? "providers.form.yourDefault"
+                : "providers.form.stopsBeingDefault",
+        );
+    }
+    if (otherDefault) {
+        return translateMessage(locale, "providers.form.replacesDefault", {
+            name: otherDefault,
+        });
+    }
+    return translateMessage(locale, "providers.form.becomesDefault");
 }
 
 /**
@@ -300,6 +352,7 @@ export function defaultChangeLine({
 export function providerRemovalCopy(
     provider: Provider,
     providers: Provider[],
+    locale: UiLocale = "en",
 ): string {
     const transcribes = provider.isDefaultTranscription;
     const summarizes = summariesProviderId(providers) === provider.id;
@@ -309,55 +362,73 @@ export function providerRemovalCopy(
 
     const parts: string[] = [];
     if (transcribes && summarizes && !mynah && !nextSummaries) {
-        parts.push(
-            "It's your provider for transcription and summaries, so new recordings won't be transcribed or summarized until you choose another one.",
-        );
+        parts.push(translateMessage(locale, "providers.form.removalBoth"));
     } else {
         if (transcribes) {
             parts.push(
                 mynah
-                    ? `It's your provider for transcription, so new recordings go back to ${mynah.provider}.`
-                    : "It's your provider for transcription, so new recordings won't be transcribed until you choose another one.",
+                    ? translateMessage(
+                          locale,
+                          "providers.form.removalTranscriptionMynah",
+                          { name: mynah.provider },
+                      )
+                    : translateMessage(
+                          locale,
+                          "providers.form.removalTranscription",
+                      ),
             );
         }
         if (summarizes) {
             parts.push(
                 nextSummaries
-                    ? `Summaries and titles move to ${nextSummaries}.`
-                    : "It writes your summaries and titles, so new recordings won't get them until you add another provider.",
+                    ? translateMessage(
+                          locale,
+                          "providers.form.removalSummariesMove",
+                          { name: nextSummaries },
+                      )
+                    : translateMessage(
+                          locale,
+                          "providers.form.removalSummaries",
+                      ),
             );
         }
     }
     if (parts.length === 0) {
-        parts.push(
-            "It isn't your default for anything, so nothing else changes.",
-        );
+        parts.push(translateMessage(locale, "providers.form.removalNothing"));
     }
-    return `${parts.join(" ")} Transcripts it already made stay.`;
+    return `${parts.join(" ")} ${translateMessage(locale, "providers.form.removalStays")}`;
 }
 
 /** Copy for the "What gets sent" note, following the ticked uses. */
-export function whatGetsSent({
-    transcription,
-    summaries,
-    onYourServer,
-}: {
-    transcription: boolean;
-    summaries: boolean;
-    /** LM Studio, Ollama or another service you point at. */
-    onYourServer: boolean;
-}): string {
-    const what =
+export function whatGetsSent(
+    {
+        transcription,
+        summaries,
+        onYourServer,
+    }: {
+        transcription: boolean;
+        summaries: boolean;
+        /** LM Studio, Ollama or another service you point at. */
+        onYourServer: boolean;
+    },
+    locale: UiLocale = "en",
+): string {
+    const what = translateMessage(
+        locale,
         transcription && summaries
-            ? "The audio of each recording it transcribes, and transcript text when it writes a summary."
+            ? "providers.form.sentBoth"
             : transcription
-              ? "The audio of each recording it transcribes."
+              ? "providers.form.sentTranscription"
               : summaries
-                ? "Transcript text when it writes a summary or title, never audio."
-                : "Nothing until you use it for transcription or summaries.";
-    const tail = onYourServer
-        ? "On your own network, nothing leaves it."
-        : "Your key is stored encrypted.";
+                ? "providers.form.sentSummaries"
+                : "providers.form.sentNothing",
+    );
+    const tail = translateMessage(
+        locale,
+        onYourServer
+            ? "providers.form.sentLocalTail"
+            : "providers.form.sentKeyTail",
+    );
     return `${what} ${tail}`;
 }
 
@@ -386,6 +457,7 @@ export function UseItForRows({
     onSummariesChange: (checked: boolean) => void;
     disabled?: boolean;
 }) {
+    const { t, locale } = useI18n();
     const current = providerId
         ? providers.find((p) => p.id === providerId)
         : undefined;
@@ -403,38 +475,46 @@ export function UseItForRows({
     return (
         <fieldset className="flex min-w-0 flex-col gap-1.5">
             <legend className="mb-1.5 text-sm leading-5 font-medium text-strong">
-                Use it for
+                {t("providers.form.useItFor")}
             </legend>
             <div className="squircle flex flex-col divide-y divide-border rounded-[var(--radius-control)] border border-border">
                 <UseRow
-                    title="Transcription"
-                    line={defaultChangeLine({
-                        checked: transcription,
-                        isCurrent: current?.isDefaultTranscription === true,
-                        otherDefault: transcriptionDefaultName(
-                            providers,
-                            providerId,
-                        ),
-                    })}
+                    title={t("settings.nav.transcription")}
+                    line={defaultChangeLine(
+                        {
+                            checked: transcription,
+                            isCurrent: current?.isDefaultTranscription === true,
+                            otherDefault: transcriptionDefaultName(
+                                providers,
+                                providerId,
+                            ),
+                        },
+                        locale,
+                    )}
                     checked={transcription}
                     onCheckedChange={onTranscriptionChange}
                     disabled={disabled}
                 />
                 <UseRow
-                    title="Summaries and titles"
+                    title={t("providers.form.summariesAndTitles")}
                     line={
                         !canSummarize
-                            ? `${providerName} transcribes only`
+                            ? t("providers.form.transcribesOnlyName", {
+                                  name: providerName,
+                              })
                             : summariesLocked
-                              ? "Your default. To change it, pick another provider in the list"
-                              : defaultChangeLine({
-                                    checked: summaries,
-                                    isCurrent: summariesIsCurrent,
-                                    otherDefault: summariesDefaultName(
-                                        providers,
-                                        providerId,
-                                    ),
-                                })
+                              ? t("providers.form.summariesLocked")
+                              : defaultChangeLine(
+                                    {
+                                        checked: summaries,
+                                        isCurrent: summariesIsCurrent,
+                                        otherDefault: summariesDefaultName(
+                                            providers,
+                                            providerId,
+                                        ),
+                                    },
+                                    locale,
+                                )
                     }
                     checked={canSummarize && (summaries || summariesLocked)}
                     onCheckedChange={onSummariesChange}
@@ -512,6 +592,7 @@ export function AddressRow({
     hint?: React.ReactNode;
     disabled?: boolean;
 }) {
+    const { t } = useI18n();
     const [editing, setEditing] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
     const open = editing || Boolean(error);
@@ -524,10 +605,12 @@ export function AddressRow({
         return (
             <div className="flex items-center gap-3">
                 <span className="w-16 shrink-0 text-small text-muted-foreground">
-                    Address
+                    {t("providers.form.address")}
                 </span>
                 <span className="min-w-0 flex-1 truncate font-mono text-xs leading-4 text-subtle">
-                    {value ? displayAddress(value) : "The provider's default"}
+                    {value
+                        ? displayAddress(value)
+                        : t("providers.form.addressDefault")}
                 </span>
                 <button
                     type="button"
@@ -541,14 +624,18 @@ export function AddressRow({
                         touchTargetClass,
                     )}
                 >
-                    Change
+                    {t("providers.form.change")}
                 </button>
             </div>
         );
     }
 
     return (
-        <Field label="Address" error={error ?? undefined} hint={hint}>
+        <Field
+            label={t("providers.form.address")}
+            error={error ?? undefined}
+            hint={hint}
+        >
             <FieldInput
                 ref={inputRef}
                 type="url"
@@ -575,17 +662,18 @@ export function WhatGetsSentNote({
     transcription: boolean;
     summaries: boolean;
 }) {
+    const { t, locale } = useI18n();
     const onYourServer =
         isLocalPreset(providerName) || providerName === CUSTOM_PRESET;
     return (
         <InfoNote
             title={
                 providerName === CUSTOM_PRESET
-                    ? "What gets sent to this service"
-                    : `What gets sent to ${providerName}`
+                    ? t("providers.form.whatGetsSentService")
+                    : t("providers.form.whatGetsSentTo", { name: providerName })
             }
         >
-            {whatGetsSent({ transcription, summaries, onYourServer })}
+            {whatGetsSent({ transcription, summaries, onYourServer }, locale)}
         </InfoNote>
     );
 }

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { providerDisplayName } from "@/components/recording/format";
 import {
     type TranscribeOptions,
@@ -51,22 +52,30 @@ interface RecordingAskAiTabProps {
     transcribe: TranscribeOptions;
 }
 
-const STARTER_QUESTIONS = [
-    "What are the main ideas and key takeaways?",
-    "What decisions, conclusions, or next steps were mentioned?",
-    "Summarize the most important quotes or examples with timestamps.",
+const STARTER_QUESTION_KEYS = [
+    "ask.starter1",
+    "ask.starter2",
+    "ask.starter3",
 ] as const;
 
-function indexProgressLabel(progress: SemanticIndexProgress): string {
+function indexProgressLabel(
+    progress: SemanticIndexProgress,
+    t: ReturnType<typeof useI18n>["t"],
+): string {
     if (progress.status === "loading-model") {
         return typeof progress.progress === "number" && progress.progress > 0
-            ? `Loading embeddings (${progress.progress}%)…`
-            : "Loading local embeddings…";
+            ? t("player.ask.loadingEmbeddingsPct", {
+                  pct: progress.progress,
+              })
+            : t("player.ask.loadingEmbeddings");
     }
     if (progress.completed && progress.total) {
-        return `Indexing chunks ${progress.completed}/${progress.total}…`;
+        return t("player.ask.indexingChunks", {
+            completed: progress.completed,
+            total: progress.total,
+        });
     }
-    return "Searching relevant excerpts…";
+    return t("player.ask.searchingExcerpts");
 }
 
 /**
@@ -81,6 +90,7 @@ export function RecordingAskAiTab({
     onPlayFrom,
     transcribe,
 }: RecordingAskAiTabProps) {
+    const { t } = useI18n();
     const [messages, setMessages] = useState<AskMessage[]>([]);
     const [input, setInput] = useState("");
     const [useLocalRag, setUseLocalRag] = useState(true);
@@ -104,7 +114,7 @@ export function RecordingAskAiTab({
     if (!transcript?.text) {
         return (
             <TranscribePrompt
-                message="Transcribe this recording to ask questions about it"
+                message={t("ask.needTranscript")}
                 {...transcribe}
             />
         );
@@ -114,11 +124,12 @@ export function RecordingAskAiTab({
         return (
             <div className="flex flex-col items-start gap-4">
                 <p className="text-transcript text-subtle">
-                    Ask AI needs an AI provider. Add one in Settings under AI
-                    for summaries.
+                    {t("ask.needProvider")}
                 </p>
                 <Button variant="quiet" size="compact" asChild>
-                    <Link href="/settings#ai">Open AI for summaries</Link>
+                    <Link href="/settings#ai">
+                        {t("overview.openAiSettings")}
+                    </Link>
                 </Button>
             </div>
         );
@@ -193,7 +204,7 @@ export function RecordingAskAiTab({
                 throw new Error(
                     await getApiErrorMessage(
                         response,
-                        "Failed to answer question",
+                        t("player.ask.answerFailed"),
                     ),
                 );
             }
@@ -217,7 +228,7 @@ export function RecordingAskAiTab({
             setMessages((prev) => [...prev, assistantMsg]);
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Failed to ask AI",
+                err instanceof Error ? err.message : t("player.ask.askFailed"),
             );
             setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
             setInput(question);
@@ -241,14 +252,16 @@ export function RecordingAskAiTab({
                                 ? "border-strong/25 bg-surface text-strong"
                                 : "border-border bg-transparent text-muted-foreground hover:text-strong",
                         )}
-                        title="Use local browser embeddings (runonweb/embed) to select the most relevant excerpts before calling your AI provider (~80% fewer tokens)."
+                        title={t("player.ask.localRagTitle")}
                     >
                         <Sparkles className="size-3.5" />
                         {useLocalRag
                             ? indexedCount > 0
-                                ? `Local RAG (${indexedCount} chunks)`
-                                : "Local RAG (on)"
-                            : "Full transcript"}
+                                ? t("ask.localRagChunks", {
+                                      count: indexedCount,
+                                  })
+                                : t("ask.localRagOn")
+                            : t("ask.fullTranscript")}
                     </button>
                 </div>
 
@@ -264,7 +277,7 @@ export function RecordingAskAiTab({
                         }}
                     >
                         <RotateCcw className="size-3.5" />
-                        Clear
+                        {t("ask.clear")}
                     </Button>
                 ) : null}
             </div>
@@ -273,24 +286,26 @@ export function RecordingAskAiTab({
                 <div className="squircle flex flex-col gap-3 rounded-[var(--radius-control)] border border-border bg-surface/40 p-4">
                     <div className="flex items-center gap-2 text-small font-medium text-strong">
                         <MessageSquare className="size-4 text-muted-foreground" />
-                        <span>Ask anything about this recording</span>
+                        <span>{t("ask.emptyTitle")}</span>
                     </div>
                     <p className="text-small text-muted-foreground">
-                        Answers cite clickable <code>[mm:ss]</code> timestamps
-                        that jump straight to that moment in the audio.
+                        {t("ask.emptySubtitle")}
                     </p>
                     <div className="flex flex-wrap gap-2 pt-1">
-                        {STARTER_QUESTIONS.map((q) => (
-                            <button
-                                key={q}
-                                type="button"
-                                disabled={asking}
-                                onClick={() => void submitQuestion(q)}
-                                className="squircle rounded-[var(--radius-control)] border border-border bg-background px-3 py-1.5 text-left text-small text-subtle transition-colors hover:border-strong/30 hover:text-strong disabled:opacity-50"
-                            >
-                                {q}
-                            </button>
-                        ))}
+                        {STARTER_QUESTION_KEYS.map((key) => {
+                            const q = t(key);
+                            return (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    disabled={asking}
+                                    onClick={() => void submitQuestion(q)}
+                                    className="squircle rounded-[var(--radius-control)] border border-border bg-background px-3 py-1.5 text-left text-small text-subtle transition-colors hover:border-strong/30 hover:text-strong disabled:opacity-50"
+                                >
+                                    {q}
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
             ) : (
@@ -303,7 +318,7 @@ export function RecordingAskAiTab({
                                 ? providerDisplayName(msg.provider)
                                 : null,
                             msg.model,
-                            msg.usedRag ? "Local RAG" : null,
+                            msg.usedRag ? t("player.ask.localRagFact") : null,
                         ].filter(Boolean);
 
                         return (
@@ -331,7 +346,7 @@ export function RecordingAskAiTab({
                                             <span>
                                                 {facts.length > 0
                                                     ? facts.join(" · ")
-                                                    : "AI answer"}
+                                                    : t("ask.aiAnswer")}
                                             </span>
                                             {msg.sources &&
                                             msg.sources.length > 0 ? (
@@ -346,8 +361,10 @@ export function RecordingAskAiTab({
                                                     }
                                                     className="inline-flex items-center gap-1 font-medium text-subtle hover:text-strong"
                                                 >
-                                                    Sources (
-                                                    {msg.sources.length})
+                                                    {t("ask.sources", {
+                                                        count: msg.sources
+                                                            .length,
+                                                    })}
                                                     {sourcesOpen ? (
                                                         <ChevronUp className="size-3.5" />
                                                     ) : (
@@ -391,15 +408,21 @@ export function RecordingAskAiTab({
                                                                 <span className="font-mono text-muted-foreground">
                                                                     {match.chunk
                                                                         .timestamp ??
-                                                                        "Excerpt"}
+                                                                        t(
+                                                                            "player.ask.excerpt",
+                                                                        )}
                                                                 </span>
                                                             )}
                                                             <span className="tabular-nums text-muted-foreground">
-                                                                {Math.round(
-                                                                    match.score *
-                                                                        100,
+                                                                {t(
+                                                                    "ask.matchPct",
+                                                                    {
+                                                                        pct: Math.round(
+                                                                            match.score *
+                                                                                100,
+                                                                        ),
+                                                                    },
                                                                 )}
-                                                                % match
                                                             </span>
                                                         </div>
                                                         <p className="line-clamp-3 text-subtle">
@@ -422,8 +445,8 @@ export function RecordingAskAiTab({
                     <Loader2 className="size-3.5 animate-spin" />
                     <span>
                         {indexProgress
-                            ? indexProgressLabel(indexProgress)
-                            : "Thinking…"}
+                            ? indexProgressLabel(indexProgress, t)
+                            : t("ask.thinking")}
                     </span>
                 </div>
             ) : null}
@@ -446,8 +469,8 @@ export function RecordingAskAiTab({
                             void submitQuestion(input);
                         }
                     }}
-                    placeholder="Ask a question about this recording…"
-                    aria-label="Ask AI question"
+                    placeholder={t("ask.placeholder")}
+                    aria-label={t("ask.inputAria")}
                     className="squircle min-h-11 flex-1 resize-none rounded-[var(--radius-control)] border border-input bg-background px-3 py-2 text-small text-strong outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60"
                 />
                 <Button
@@ -456,7 +479,7 @@ export function RecordingAskAiTab({
                     size="compact"
                     disabled={asking || !input.trim()}
                     className="h-11 px-3.5"
-                    aria-label="Send question"
+                    aria-label={t("ask.sendAria")}
                 >
                     {asking ? (
                         <Loader2 className="size-4 animate-spin" />

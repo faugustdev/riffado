@@ -1,0 +1,1 @@
+ALTER TABLE "user_settings" ADD COLUMN "ui_locale" varchar(10) DEFAULT 'en' NOT NULL;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo } from "react";
 import type { BrowserTranscription } from "@/components/dashboard/transcribe-in-browser-button";
+import { useI18n } from "@/components/i18n-provider";
 import {
     RecordingView,
     type RecordingViewRequest,
@@ -100,6 +101,7 @@ export function WorkstationDetailPane({
     onSummaryChange,
     onSummarizingChange,
 }: Props) {
+    const { t } = useI18n();
     useEffect(() => {
         onRequestProviders();
     }, [onRequestProviders]);
@@ -153,7 +155,7 @@ export function WorkstationDetailPane({
                     onTranscribeComplete={onTranscribeComplete ?? (() => {})}
                     onRenamed={onRenamed}
                     onDelete={() => onDelete(currentRecording)}
-                    back={{ label: "Library", onBack: onBackToList }}
+                    back={{ label: t("nav.library"), onBack: onBackToList }}
                     summaryProviderState={summaryProviderStateFor(providers)}
                     transcriptionProviderState={transcriptionProviderStateFor(
                         providers,
@@ -174,7 +176,7 @@ export function WorkstationDetailPane({
             ) : (
                 <div className="flex flex-1 items-center justify-center bg-reader px-6 py-16 max-lg:hidden">
                     <p className="text-ui text-muted-foreground select-none">
-                        Select a recording to read and listen.
+                        {t("dashboard.detail.selectPrompt")}
                     </p>
                 </div>
             )}

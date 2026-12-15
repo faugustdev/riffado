@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { StatusDot, type StatusTone } from "@/components/ui/status-dot";
 
@@ -144,6 +145,7 @@ function BannerCard({
  * on self-host or for healthy subscribers.
  */
 export function TrialBanner({ isHosted }: { isHosted: boolean }) {
+    const { t } = useI18n();
     const [mode, setMode] = useState<BannerMode | null>(null);
     const [dismissed, setDismissed] = useState(false);
 
@@ -194,15 +196,24 @@ export function TrialBanner({ isHosted }: { isHosted: boolean }) {
         if (dismissed && !forcedVisible) {
             return null;
         }
-        const windowName =
-            mode.kind === "trial" ? "trial" : "free Hosted Pro window";
+        const isTrial = mode.kind === "trial";
+        const windowName = t(
+            isTrial
+                ? "billing.banner.windowTrial"
+                : "billing.banner.windowTransition",
+        );
         const title =
             mode.daysLeft !== null
-                ? `${mode.daysLeft} day${mode.daysLeft !== 1 ? "s" : ""} left in your ${windowName}`
-                : `Your ${windowName} is running`;
+                ? t(
+                      mode.daysLeft === 1
+                          ? "billing.banner.daysLeftOne"
+                          : "billing.banner.daysLeftOther",
+                      { count: mode.daysLeft, window: windowName },
+                  )
+                : t("billing.banner.running", { window: windowName });
         const body = mode.foundingOfferAvailable
-            ? "Add a card and choose the monthly plan to lock in founding-member pricing."
-            : `Add a card and choose a plan to keep Hosted Pro after your ${windowName}.`;
+            ? t("billing.banner.bodyFounding")
+            : t("billing.banner.body", { window: windowName });
         return (
             <BannerCard
                 tone="working"
@@ -210,11 +221,17 @@ export function TrialBanner({ isHosted }: { isHosted: boolean }) {
                 body={body}
                 actions={
                     <Button variant="ink" size="compact" onClick={goToBilling}>
-                        {mode.kind === "trial" ? "Add card" : "See plans"}
+                        {isTrial
+                            ? t("billing.banner.addCard")
+                            : t("billing.banner.seePlans")}
                     </Button>
                 }
                 onDismiss={forcedVisible ? undefined : dismiss}
-                dismissLabel={`Dismiss ${mode.kind === "trial" ? "trial" : "Hosted Pro transition"} banner`}
+                dismissLabel={
+                    isTrial
+                        ? t("billing.banner.dismissTrial")
+                        : t("billing.banner.dismissTransition")
+                }
             />
         );
     }
@@ -223,12 +240,14 @@ export function TrialBanner({ isHosted }: { isHosted: boolean }) {
     const isGrace = mode.kind === "grace";
     const title = isGrace
         ? mode.path === "trial"
-            ? "Your trial ended"
-            : "Your subscription ended"
-        : "Your free Hosted Pro window has ended";
+            ? t("billing.banner.trialEnded")
+            : t("billing.banner.subscriptionEnded")
+        : t("billing.banner.transitionEnded");
     const body = isGrace
-        ? `Recordings still play and export. Sync and new transcriptions are paused, and the account is deleted on ${formatDate(mode.deletionAt)}.`
-        : "Your account is read-only. Sync, upload and transcription are paused until you subscribe. You can still export your data.";
+        ? t("billing.banner.graceBody", {
+              date: formatDate(mode.deletionAt),
+          })
+        : t("billing.banner.lockedBody");
     return (
         <BannerCard
             tone="attention"
@@ -241,10 +260,10 @@ export function TrialBanner({ isHosted }: { isHosted: boolean }) {
                         size="compact"
                         onClick={goToExport}
                     >
-                        Export
+                        {t("mindmap.export")}
                     </Button>
                     <Button variant="ink" size="compact" onClick={goToBilling}>
-                        Subscribe
+                        {t("billing.banner.subscribe")}
                     </Button>
                 </>
             }

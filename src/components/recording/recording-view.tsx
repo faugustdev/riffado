@@ -12,6 +12,7 @@ import {
     type BrowserTranscription,
     useBrowserTranscription,
 } from "@/components/dashboard/transcribe-in-browser-button";
+import { useI18n } from "@/components/i18n-provider";
 import {
     displayTitle,
     formatRecordedAt,
@@ -126,6 +127,7 @@ export function RecordingView({
     className,
 }: RecordingViewProps) {
     const confirm = useConfirm();
+    const { t, locale } = useI18n();
     const [activeSource, setActiveSource] = useState<string | undefined>();
     const [transcriptPatch, setTranscriptPatch] = useState<{
         recordingId: string;
@@ -211,7 +213,7 @@ export function RecordingView({
     }
 
     const requestDelete = () => {
-        void confirmDeleteRecording(confirm, recording, onDelete);
+        void confirmDeleteRecording(confirm, recording, onDelete, locale);
     };
 
     const handledRequest = useRef<number | null>(null);
@@ -307,7 +309,7 @@ export function RecordingView({
         >
             <RecordingTopBar
                 title={displayTitle(recording.filename)}
-                origin={transcriptOriginLabel(active)}
+                origin={transcriptOriginLabel(active, locale)}
                 back={back}
                 actions={{
                     recordingId: recording.id,
@@ -369,7 +371,7 @@ export function RecordingView({
                         >
                             <TabsPrimitive.List
                                 ref={tabListRef}
-                                aria-label="Recording sections"
+                                aria-label={t("recording.sectionsAria")}
                                 className="squircle relative flex rounded-[var(--radius-item)] bg-surface p-0.75 lg:gap-7 lg:rounded-none lg:border-b lg:border-border lg:bg-transparent lg:p-0"
                             >
                                 <span
@@ -377,12 +379,21 @@ export function RecordingView({
                                     aria-hidden="true"
                                     className="squircle pointer-events-none absolute top-0.75 bottom-0.75 left-0 origin-left rounded-[var(--radius-control)] bg-reader shadow-sm motion-safe:data-[ready]:transition-transform motion-safe:data-[ready]:duration-(--duration-indicator) motion-safe:data-[ready]:ease-(--ease-in-out) lg:top-auto lg:-bottom-px lg:h-0.5 lg:w-px lg:rounded-none lg:bg-strong lg:shadow-none"
                                 />
-                                <TabTrigger value="overview" label="Overview" />
-                                <TabTrigger value="mindmap" label="Mind Map" />
-                                <TabTrigger value="ask" label="Ask AI" />
+                                <TabTrigger
+                                    value="overview"
+                                    label={t("recording.tabOverview")}
+                                />
+                                <TabTrigger
+                                    value="mindmap"
+                                    label={t("recording.tabMindMap")}
+                                />
+                                <TabTrigger
+                                    value="ask"
+                                    label={t("recording.tabAskAi")}
+                                />
                                 <TabTrigger
                                     value="transcript"
-                                    label="Transcript"
+                                    label={t("recording.tabTranscript")}
                                 />
                             </TabsPrimitive.List>
                             <TabsPrimitive.Content
@@ -564,12 +575,13 @@ function RecordingMeta({
     durationMs: number;
     deviceName: string | null;
 }) {
+    const { locale } = useI18n();
     // Local time only renders on the client so server and browser time
     // zones can't disagree during hydration.
     const [recordedAt, setRecordedAt] = useState<string | null>(null);
     useEffect(() => {
-        setRecordedAt(formatRecordedAt(startTime, new Date()));
-    }, [startTime]);
+        setRecordedAt(formatRecordedAt(startTime, new Date(), locale));
+    }, [startTime, locale]);
 
     const parts = [
         recordedAt,

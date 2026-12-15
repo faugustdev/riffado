@@ -4,6 +4,7 @@ import { Check, ChevronLeft, Copy, Info, Lock } from "lucide-react";
 import { Checkbox as CheckboxPrimitive, RadioGroup } from "radix-ui";
 import type * as React from "react";
 import { useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import {
     DialogDescription,
@@ -25,11 +26,12 @@ export const monoInputClass = "font-mono sm:text-small";
 
 /** A label with a quiet "Optional" after it, for `Field`. */
 export function OptionalLabel({ children }: { children: React.ReactNode }) {
+    const { t } = useI18n();
     return (
         <>
             {children}{" "}
             <span className="ml-1 font-normal text-muted-foreground">
-                Optional
+                {t("providers.controls.optional")}
             </span>
         </>
     );
@@ -143,6 +145,7 @@ export function SecretOnce({
     /** Toast after copying, e.g. "Key copied". */
     copiedMessage: string;
 }) {
+    const { t } = useI18n();
     const [copied, setCopied] = useState(false);
     const copy = async () => {
         try {
@@ -150,7 +153,7 @@ export function SecretOnce({
             setCopied(true);
             toast.success(copiedMessage);
         } catch {
-            toast.error("Couldn't copy. Select the text and copy it instead");
+            toast.error(t("providers.controls.copyFailed"));
         }
     };
     return (
@@ -164,7 +167,7 @@ export function SecretOnce({
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <p className="flex items-center gap-2 text-small leading-4.5 text-subtle">
                     <Lock aria-hidden="true" className="size-3.5 shrink-0" />
-                    You won't see it again after you close this
+                    {t("providers.controls.secretOnceWarning")}
                 </p>
                 <Button
                     type="button"
@@ -174,7 +177,9 @@ export function SecretOnce({
                     onClick={copy}
                 >
                     {copied ? <Check /> : <Copy />}
-                    {copied ? "Copied" : "Copy"}
+                    {copied
+                        ? t("providers.controls.copied")
+                        : t("providers.controls.copy")}
                 </Button>
             </div>
         </div>
@@ -210,13 +215,15 @@ export function DialogHeading({
     title,
     description,
     onBack,
-    backLabel = "Back",
+    backLabel,
 }: {
     title: React.ReactNode;
     description?: React.ReactNode;
     onBack?: () => void;
+    /** Accessible name of the back button; defaults to a translated "Back". */
     backLabel?: string;
 }) {
+    const { t } = useI18n();
     return (
         <div className="flex items-start gap-1.5 pr-8">
             {onBack && (
@@ -226,7 +233,7 @@ export function DialogHeading({
                     size="icon-compact"
                     className="-ml-1.5 mt-0.5 text-subtle hover:text-strong"
                     onClick={onBack}
-                    aria-label={backLabel}
+                    aria-label={backLabel ?? t("providers.controls.back")}
                 >
                     <ChevronLeft />
                 </Button>

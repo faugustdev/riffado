@@ -1,20 +1,24 @@
 "use client";
 
 import { formatDistanceToNow } from "date-fns";
+import { es as esDateLocale } from "date-fns/locale";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useI18n } from "@/components/i18n-provider";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsRowsSkeleton } from "@/components/settings/toggle-row";
+import { webhookEventLabel } from "@/components/settings/webhook-events";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
+import { translateMessage, type UiLocale } from "@/lib/i18n/messages";
 import { toast } from "@/lib/toast";
 import { WebhookDeliveriesDialog } from "./webhook-deliveries-dialog";
 import { WebhookEditorDialog } from "./webhook-editor-dialog";
-import { webhookEventLabel } from "./webhook-events";
 import { DEFAULT_WEBHOOK_EVENTS, type WebhookEndpoint } from "./webhook-types";
 
 export function WebhooksSection() {
+    const { t } = useI18n();
     const confirm = useConfirm();
     const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>([]);
     const [events, setEvents] = useState<string[]>(DEFAULT_WEBHOOK_EVENTS);
@@ -28,7 +32,7 @@ export function WebhooksSection() {
     const refreshWebhooks = useCallback(async () => {
         try {
             const response = await fetch("/api/settings/webhooks");
-            if (!response.ok) throw new Error("Failed to fetch webhooks");
+            if (!response.ok) throw new Error(t("api.webhooks.fetchFailed"));
             const data = (await response.json()) as {
                 webhooks: WebhookEndpoint[];
                 events: string[];
@@ -36,11 +40,11 @@ export function WebhooksSection() {
             setWebhooks(data.webhooks);
             setEvents(data.events);
         } catch {
-            toast.error("Failed to load webhooks");
+            toast.error(t("api.webhooks.loadFailed"));
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [t]);
 
     useEffect(() => {
         refreshWebhooks();
@@ -53,29 +57,30 @@ export function WebhooksSection() {
 
     const handleDelete = (webhookId: string) => {
         void confirm({
-            title: "Delete this webhook?",
-            description:
-                "Riffado stops posting to it right away. To use it again, add it again and copy the new signing secret into the app that receives it.",
-            confirmLabel: "Delete webhook",
-            pendingLabel: "Deleting…",
+            title: t("api.webhooks.deleteTitle"),
+            description: t("api.webhooks.deleteBody"),
+            confirmLabel: t("api.webhooks.deleteConfirm"),
+            pendingLabel: t("api.webhooks.deletePending"),
             destructive: true,
             onConfirm: async () => {
                 const response = await fetch(
                     `/api/settings/webhooks/${webhookId}`,
                     { method: "DELETE" },
                 );
-                if (!response.ok) throw new Error("Failed to delete webhook");
-                toast.success("Webhook deleted");
+                if (!response.ok) {
+                    throw new Error(t("api.webhooks.deleteFailed"));
+                }
+                toast.success(t("api.webhooks.deleted"));
                 await refreshWebhooks();
             },
-            errorMessage: "Failed to delete webhook",
+            errorMessage: t("api.webhooks.deleteFailed"),
         });
     };
 
     return (
         <SettingsGroup
-            title="Webhooks"
-            description="Tell another app when something happens, like a transcript being ready"
+            title={t("api.webhooks.title")}
+            description={t("api.webhooks.description")}
             action={
                 <Button
                     variant="quiet"
@@ -83,7 +88,7 @@ export function WebhooksSection() {
                     onClick={() => openEditor(null)}
                 >
                     <Plus />
-                    Add webhook
+                    {t("api.editor.addTitle")}
                 </Button>
             }
         >
@@ -91,7 +96,7 @@ export function WebhooksSection() {
                 <SettingsRowsSkeleton rows={1} />
             ) : webhooks.length === 0 ? (
                 <p className="border-y border-hairline py-4 text-ui text-subtle">
-                    No webhooks yet
+                    {t("api.webhooks.empty")}
                 </p>
             ) : (
                 <ul className="flex flex-col divide-y divide-hairline border-y border-hairline">
@@ -124,20 +129,30 @@ export function WebhooksSection() {
 }
 
 /** "A transcript is ready · A summary is ready and 2 more". */
-function eventsSummary(events: string[]): string {
-    const labels = events.map(webhookEventLabel);
+function eventsSummary(events: string[], locale: UiLocale): string {
+    const labels = events.map((event) => webhookEventLabel(event, locale));
     if (labels.length <= 3) return labels.join(" · ");
-    return `${labels.slice(0, 2).join(" · ")} and ${labels.length - 2} more`;
+    return translateMessage(locale, "api.webhooks.andMore", {
+        events: labels.slice(0, 2).join(" · "),
+        count: labels.length - 2,
+    });
 }
 
-function deliveryLine(webhook: WebhookEndpoint): string {
-    if (!webhook.lastDeliveryAt) return "Never delivered";
+function deliveryLine(webhook: WebhookEndpoint, locale: UiLocale): string {
+    if (!webhook.lastDeliveryAt) {
+        return translateMessage(locale, "api.webhooks.neverDelivered");
+    }
     const when = formatDistanceToNow(new Date(webhook.lastDeliveryAt), {
         addSuffix: true,
+        ...(locale === "es" ? { locale: esDateLocale } : {}),
     });
-    return webhook.lastDeliveryStatus === "failed"
-        ? `Last delivery failed ${when}`
-        : `Last delivered ${when}`;
+    return translateMessage(
+        locale,
+        webhook.lastDeliveryStatus === "failed"
+            ? "api.webhooks.lastDeliveryFailed"
+            : "api.webhooks.lastDelivered",
+        { when },
+    );
 }
 
 /**
@@ -155,6 +170,7 @@ function WebhookRow({
     onDelete: (webhookId: string) => void;
     onShowDeliveries: (webhook: WebhookEndpoint) => void;
 }) {
+    const { t, locale } = useI18n();
     const tone = !webhook.enabled
         ? "idle"
         : webhook.lastDeliveryStatus === "failed"
@@ -174,13 +190,13 @@ function WebhookRow({
                         {webhook.url}
                     </span>
                     <span className="text-small leading-4 text-subtle">
-                        {webhook.enabled ? "" : "Paused · "}
-                        {eventsSummary(webhook.events)}
+                        {webhook.enabled ? "" : t("api.webhooks.pausedPrefix")}
+                        {eventsSummary(webhook.events, locale)}
                     </span>
                 </div>
             </div>
             <span className="text-small leading-4 text-subtle">
-                {deliveryLine(webhook)}
+                {deliveryLine(webhook, locale)}
             </span>
             <div className="flex shrink-0 items-center gap-1">
                 <Button
@@ -188,13 +204,13 @@ function WebhookRow({
                     size="compact"
                     onClick={() => onShowDeliveries(webhook)}
                 >
-                    Deliveries
+                    {t("api.deliveries.title")}
                 </Button>
                 <Button
                     variant="ghost"
                     size="icon-compact"
                     onClick={() => onEdit(webhook)}
-                    aria-label="Edit webhook"
+                    aria-label={t("api.webhooks.editAria")}
                 >
                     <Pencil />
                 </Button>
@@ -202,7 +218,7 @@ function WebhookRow({
                     variant="ghost"
                     size="icon-compact"
                     onClick={() => onDelete(webhook.id)}
-                    aria-label="Delete webhook"
+                    aria-label={t("api.webhooks.deleteConfirm")}
                 >
                     <Trash2 />
                 </Button>

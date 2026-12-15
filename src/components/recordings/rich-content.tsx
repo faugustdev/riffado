@@ -1,7 +1,10 @@
 "use client";
 
 import type { JSX, ReactNode } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { isValidPlaudApiUrl } from "@/lib/plaud/servers";
+
+type Translate = ReturnType<typeof useI18n>["t"];
 
 function isSafeImageSrc(src: string): boolean {
     if (isValidPlaudApiUrl(src)) return true;
@@ -25,6 +28,7 @@ function parseTimestampToSeconds(stamp: string): number {
 function renderInline(
     text: string,
     keyPrefix: string,
+    t: Translate,
     onPlayFrom?: (seconds: number) => void,
 ): ReactNode[] {
     const nodes: ReactNode[] = [];
@@ -90,7 +94,9 @@ function renderInline(
                         key={k}
                         type="button"
                         onClick={() => onPlayFrom(seconds)}
-                        aria-label={`Play from ${stamp}`}
+                        aria-label={t("transcript.playFromAria", {
+                            time: stamp,
+                        })}
                         className="inline-flex items-center rounded-[var(--radius-small)] bg-accent/70 px-1.5 py-0.5 align-baseline font-mono text-[0.82em] font-medium tabular-nums text-strong transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
                         {stamp}
@@ -181,6 +187,7 @@ export function RichMarkdown({
     className?: string;
     onPlayFrom?: (seconds: number) => void;
 }): JSX.Element {
+    const { t } = useI18n();
     const lines = content.replace(/\r\n/g, "\n").split("\n");
     const blocks: ReactNode[] = [];
     let para: string[] = [];
@@ -200,7 +207,7 @@ export function RichMarkdown({
                     key={key}
                     className="my-2 leading-relaxed first:mt-0 last:mb-0"
                 >
-                    {renderInline(para.join(" "), key, onPlayFrom)}
+                    {renderInline(para.join(" "), key, t, onPlayFrom)}
                 </p>,
             );
             para = [];
@@ -241,11 +248,17 @@ export function RichMarkdown({
                                 {renderInline(
                                     it.text,
                                     `${key}-${idx}`,
+                                    t,
                                     onPlayFrom,
                                 )}
                             </span>
                         ) : (
-                            renderInline(it.text, `${key}-${idx}`, onPlayFrom)
+                            renderInline(
+                                it.text,
+                                `${key}-${idx}`,
+                                t,
+                                onPlayFrom,
+                            )
                         )}
                     </li>
                 );
@@ -276,7 +289,7 @@ export function RichMarkdown({
                     key={key}
                     className="my-2 border-l-2 border-border pl-3 italic text-muted-foreground"
                 >
-                    {renderInline(quote.join(" "), key, onPlayFrom)}
+                    {renderInline(quote.join(" "), key, t, onPlayFrom)}
                 </blockquote>,
             );
             quote = [];
@@ -333,6 +346,7 @@ export function RichMarkdown({
                                                 {renderInline(
                                                     header,
                                                     `${key}-h-${colIdx}`,
+                                                    t,
                                                     onPlayFrom,
                                                 )}
                                             </th>
@@ -355,6 +369,7 @@ export function RichMarkdown({
                                                     {renderInline(
                                                         cells[colIdx] ?? "",
                                                         `${key}-r-${rowIdx}-c-${colIdx}`,
+                                                        t,
                                                         onPlayFrom,
                                                     )}
                                                 </td>
@@ -379,7 +394,7 @@ export function RichMarkdown({
                     <img
                         key={`img${b++}`}
                         src={img[2]}
-                        alt={img[1] || "summary graphic"}
+                        alt={img[1] || t("player.richContent.imageAlt")}
                         className="my-3 max-w-full rounded-lg border border-border"
                         loading="lazy"
                     />,
@@ -405,7 +420,7 @@ export function RichMarkdown({
             flushAll();
             const level = Math.min(h[1].length, 6);
             const key = `h${b++}`;
-            const inner = renderInline(h[2], key, onPlayFrom);
+            const inner = renderInline(h[2], key, t, onPlayFrom);
             const cls: Record<number, string> = {
                 1: "text-xl font-bold mt-4 mb-2",
                 2: "text-lg font-semibold mt-4 mb-2",

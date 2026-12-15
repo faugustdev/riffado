@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronLeft, MoreHorizontal } from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 import {
     type RecordingActionHandlers,
     RecordingActionsContent,
@@ -28,6 +29,7 @@ interface Props {
  * (Download audio lives there).
  */
 export function RecordingTopBar({ title, origin, back, actions }: Props) {
+    const { t } = useI18n();
     return (
         <div className="flex h-13 shrink-0 items-center justify-between gap-4 px-2 lg:h-16 lg:pr-6 lg:pl-10">
             <div className="flex min-w-0 items-center gap-1">
@@ -72,7 +74,7 @@ export function RecordingTopBar({ title, origin, back, actions }: Props) {
                         <Button
                             variant="ghost"
                             size="icon-sm"
-                            aria-label="More actions"
+                            aria-label={t("recording.moreActions")}
                             className="max-lg:size-11 max-lg:rounded-[var(--radius-control)] data-[state=open]:bg-accent"
                         >
                             <MoreHorizontal className="size-4.5" />

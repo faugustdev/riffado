@@ -1,8 +1,8 @@
 "use client";
 
 import { type FormEvent, useRef, useState } from "react";
-import { AUTH_ERROR_COPY } from "@/components/auth/auth-errors";
 import { AuthHeading, AuthLink } from "@/components/auth/auth-shell";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldInput } from "@/components/ui/field";
 import { requestPasswordReset } from "@/lib/auth-client";
@@ -26,6 +26,7 @@ interface ForgotPasswordFormProps {
 export function ForgotPasswordForm({
     smtpConfigured,
 }: ForgotPasswordFormProps) {
+    const { t } = useI18n();
     const [email, setEmail] = useState("");
     const [isLoading, setIsLoading] = useState(false);
     const [submitted, setSubmitted] = useState(false);
@@ -40,13 +41,15 @@ export function ForgotPasswordForm({
     if (submitted) {
         return (
             <>
-                <AuthHeading title="Check your email">
-                    If there's an account for{" "}
-                    <span className="font-medium text-strong">{email}</span>, a
-                    reset link is on its way. It works for 1 hour.
+                <AuthHeading title={t("connect.auth.checkYourEmail")}>
+                    {t("connect.forgot.ifAccountFor")}{" "}
+                    <span className="font-medium text-strong">{email}</span>
+                    {t("connect.forgot.onItsWay")}
                 </AuthHeading>
                 <div className="flex">
-                    <AuthLink href="/login">Back to sign in</AuthLink>
+                    <AuthLink href="/login">
+                        {t("connect.auth.backToSignIn")}
+                    </AuthLink>
                 </div>
             </>
         );
@@ -55,7 +58,7 @@ export function ForgotPasswordForm({
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         if (!email.trim()) {
-            setEmailError("Enter your email");
+            setEmailError(t("connect.auth.emailRequired"));
             emailRef.current?.focus();
             return;
         }
@@ -74,12 +77,12 @@ export function ForgotPasswordForm({
             // A 429 is a request-volume signal, not an account-existence
             // signal, so saying so leaks nothing.
             if (result?.error?.status === 429) {
-                setFormError(AUTH_ERROR_COPY.rateLimited);
+                setFormError(t("connect.auth.rateLimited"));
                 return;
             }
             setSubmitted(true);
         } catch {
-            setFormError(AUTH_ERROR_COPY.network);
+            setFormError(t("connect.auth.network"));
         } finally {
             setIsLoading(false);
         }
@@ -87,15 +90,15 @@ export function ForgotPasswordForm({
 
     return (
         <>
-            <AuthHeading title="Reset password" tone="quiet">
-                We'll email you a link to set a new one
+            <AuthHeading title={t("connect.forgot.title")} tone="quiet">
+                {t("connect.forgot.subtitle")}
             </AuthHeading>
             <form
                 onSubmit={handleSubmit}
                 noValidate
                 className="flex flex-col gap-4"
             >
-                <Field label="Email" error={emailError}>
+                <Field label={t("connect.auth.emailLabel")} error={emailError}>
                     <FieldInput
                         ref={emailRef}
                         type="email"
@@ -124,12 +127,16 @@ export function ForgotPasswordForm({
                         className="w-full"
                         disabled={isLoading}
                     >
-                        {isLoading ? "Sending…" : "Send reset link"}
+                        {isLoading
+                            ? t("connect.auth.sending")
+                            : t("connect.forgot.send")}
                     </Button>
                 </div>
             </form>
             <div className="flex justify-center">
-                <AuthLink href="/login">Back to sign in</AuthLink>
+                <AuthLink href="/login">
+                    {t("connect.auth.backToSignIn")}
+                </AuthLink>
             </div>
         </>
     );
@@ -137,11 +144,11 @@ export function ForgotPasswordForm({
 
 /** Self-host without SMTP: who to ask, and what the operator sets. */
 function EmailNotSetUp() {
+    const { t } = useI18n();
     return (
         <>
-            <AuthHeading title="Reset password">
-                This server isn't set up to send email, so it can't send you a
-                reset link. Ask the person who runs it to reset your password.
+            <AuthHeading title={t("connect.forgot.title")}>
+                {t("connect.forgot.noSmtpBody")}
             </AuthHeading>
             <section
                 aria-labelledby="smtp-operator-heading"
@@ -152,11 +159,10 @@ function EmailNotSetUp() {
                         id="smtp-operator-heading"
                         className="text-sm leading-5 font-medium text-strong"
                     >
-                        If you run this server
+                        {t("connect.forgot.operatorHeading")}
                     </h2>
                     <p className="text-dialog-body text-subtle">
-                        Add your email provider's SMTP details to the server's
-                        environment, then restart Riffado
+                        {t("connect.forgot.operatorBody")}
                     </p>
                 </div>
                 <ul className="flex flex-wrap gap-1.5">
@@ -170,7 +176,9 @@ function EmailNotSetUp() {
                 </ul>
             </section>
             <div className="flex">
-                <AuthLink href="/login">Back to sign in</AuthLink>
+                <AuthLink href="/login">
+                    {t("connect.auth.backToSignIn")}
+                </AuthLink>
             </div>
         </>
     );

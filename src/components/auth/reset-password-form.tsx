@@ -4,12 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import {
-    AUTH_ERROR_COPY,
     MIN_PASSWORD_LENGTH,
     mapAuthError,
-    passwordTooShortMessage,
 } from "@/components/auth/auth-errors";
 import { AuthHeading, AuthLink } from "@/components/auth/auth-shell";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldInput } from "@/components/ui/field";
 import { resetPassword } from "@/lib/auth-client";
@@ -43,6 +42,7 @@ export function ResetPasswordForm({
     token,
     error,
 }: ResetPasswordFormProps) {
+    const { t } = useI18n();
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
     const [isLoading, setIsLoading] = useState(false);
@@ -58,15 +58,23 @@ export function ResetPasswordForm({
         return <LinkNotUsable expired={expired} />;
     }
 
+    const passwordTooShort = (length: number) =>
+        t("connect.auth.passwordTooShort", {
+            min: MIN_PASSWORD_LENGTH,
+            length,
+        });
+
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         if (password.length < MIN_PASSWORD_LENGTH) {
-            setErrors({ password: passwordTooShortMessage(password.length) });
+            setErrors({ password: passwordTooShort(password.length) });
             passwordRef.current?.focus();
             return;
         }
         if (password !== confirmPassword) {
-            setErrors({ confirmPassword: AUTH_ERROR_COPY.passwordsDontMatch });
+            setErrors({
+                confirmPassword: t("connect.auth.passwordsDontMatch"),
+            });
             confirmRef.current?.focus();
             return;
         }
@@ -85,28 +93,28 @@ export function ResetPasswordForm({
                     setTokenRejected(true);
                 } else if (kind === "password-too-short") {
                     setErrors({
-                        password: passwordTooShortMessage(password.length),
+                        password: passwordTooShort(password.length),
                     });
                     passwordRef.current?.focus();
                 } else if (kind === "password-too-long") {
-                    setErrors({ password: AUTH_ERROR_COPY.passwordTooLong });
+                    setErrors({ password: t("connect.auth.passwordTooLong") });
                     passwordRef.current?.focus();
                 } else if (kind === "rate-limited") {
-                    setErrors({ form: AUTH_ERROR_COPY.rateLimited });
+                    setErrors({ form: t("connect.auth.rateLimited") });
                 } else {
                     setErrors({
                         form:
                             result.error.message ||
-                            "Couldn't save your password. Try again",
+                            t("connect.reset.saveFailed"),
                     });
                 }
                 return;
             }
 
-            toast.success("Password changed. Sign in with your new one");
+            toast.success(t("connect.reset.changedToast"));
             push("/login");
         } catch {
-            setErrors({ form: AUTH_ERROR_COPY.network });
+            setErrors({ form: t("connect.auth.network") });
         } finally {
             setIsLoading(false);
         }
@@ -114,8 +122,8 @@ export function ResetPasswordForm({
 
     return (
         <>
-            <AuthHeading title="Set a new password" tone="quiet">
-                Pick one you don't use anywhere else
+            <AuthHeading title={t("connect.reset.title")} tone="quiet">
+                {t("connect.reset.subtitle")}
             </AuthHeading>
             <form
                 onSubmit={handleSubmit}
@@ -123,8 +131,10 @@ export function ResetPasswordForm({
                 className="flex flex-col gap-4"
             >
                 <Field
-                    label="New password"
-                    hint={`At least ${MIN_PASSWORD_LENGTH} characters`}
+                    label={t("connect.reset.newPasswordLabel")}
+                    hint={t("connect.auth.passwordHint", {
+                        min: MIN_PASSWORD_LENGTH,
+                    })}
                     error={errors.password}
                 >
                     <FieldInput
@@ -141,7 +151,10 @@ export function ResetPasswordForm({
                         autoComplete="new-password"
                     />
                 </Field>
-                <Field label="Confirm password" error={errors.confirmPassword}>
+                <Field
+                    label={t("connect.auth.confirmPasswordLabel")}
+                    error={errors.confirmPassword}
+                >
                     <FieldInput
                         ref={confirmRef}
                         type="password"
@@ -168,15 +181,19 @@ export function ResetPasswordForm({
                         className="w-full"
                         disabled={isLoading}
                     >
-                        {isLoading ? "Saving…" : "Save password"}
+                        {isLoading
+                            ? t("connect.auth.saving")
+                            : t("connect.reset.save")}
                     </Button>
                     <p className="text-center text-small text-muted-foreground">
-                        This signs you out on your other devices
+                        {t("connect.reset.otherDevicesNote")}
                     </p>
                 </div>
             </form>
             <div className="flex justify-center">
-                <AuthLink href="/login">Back to sign in</AuthLink>
+                <AuthLink href="/login">
+                    {t("connect.auth.backToSignIn")}
+                </AuthLink>
             </div>
         </>
     );
@@ -184,22 +201,29 @@ export function ResetPasswordForm({
 
 /** An expired, used or incomplete reset link. */
 function LinkNotUsable({ expired }: { expired: boolean }) {
+    const { t } = useI18n();
     return (
         <>
             <AuthHeading
                 title={
-                    expired ? "This link has expired" : "Reset link incomplete"
+                    expired
+                        ? t("connect.reset.linkExpiredTitle")
+                        : t("connect.reset.linkIncompleteTitle")
                 }
             >
                 {expired
-                    ? "Reset links work once, for 1 hour. Ask for a new one, then use the link in the newest email."
-                    : "Open the newest reset email, or ask for a new link."}
+                    ? t("connect.reset.linkExpiredBody")
+                    : t("connect.reset.linkIncompleteBody")}
             </AuthHeading>
             <Button asChild variant="ink" size="control" className="w-full">
-                <Link href="/forgot-password">Send a new link</Link>
+                <Link href="/forgot-password">
+                    {t("connect.reset.sendNewLink")}
+                </Link>
             </Button>
             <div className="flex justify-center">
-                <AuthLink href="/login">Back to sign in</AuthLink>
+                <AuthLink href="/login">
+                    {t("connect.auth.backToSignIn")}
+                </AuthLink>
             </div>
         </>
     );

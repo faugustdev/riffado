@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsCard } from "@/components/settings/settings-card";
 import {
@@ -37,6 +38,7 @@ interface StorageUsage {
 }
 
 export function StorageSection({ isHosted = false }: StorageSectionProps) {
+    const { t } = useI18n();
     const { isLoadingSettings, isSavingSettings, setIsLoadingSettings } =
         useSettings();
     const [autoDeleteRecordings, setAutoDeleteRecordings] = useState(false);
@@ -193,7 +195,7 @@ export function StorageSection({ isHosted = false }: StorageSectionProps) {
                 if (typeof prev === "number" || prev === null)
                     setRetentionDays(prev);
             }
-            toast.error("Failed to save settings. Changes reverted.");
+            toast.error(t("settings.display.saveError"));
         }
     };
 
@@ -201,15 +203,20 @@ export function StorageSection({ isHosted = false }: StorageSectionProps) {
     const storageDescription = isHosted
         ? undefined
         : isLocal
-          ? "Audio files are stored on this server's disk"
-          : "Audio files are stored in S3-compatible object storage";
+          ? t("account.storage.descLocal")
+          : t("account.storage.descS3");
     const backendFootnote = isHosted
         ? null
-        : `${isLocal ? "Local disk" : "S3"}, set in the server's environment variables`;
+        : t("account.storage.footnote", {
+              backend: isLocal ? t("account.storage.backendLocal") : "S3",
+          });
 
     return (
         <div className="flex flex-col gap-11">
-            <SettingsGroup title="Storage" description={storageDescription}>
+            <SettingsGroup
+                title={t("account.storage.title")}
+                description={storageDescription}
+            >
                 {isLoadingUsage ? (
                     // Match UsageHero's footprint so the layout doesn't
                     // jump when the fetch resolves, without committing to
@@ -230,7 +237,7 @@ export function StorageSection({ isHosted = false }: StorageSectionProps) {
                 ) : (
                     <SettingsCard
                         tone="quiet"
-                        description="Couldn't load storage usage. Refresh the page to try again"
+                        description={t("account.storage.loadFailed")}
                     />
                 )}
 
@@ -248,15 +255,15 @@ export function StorageSection({ isHosted = false }: StorageSectionProps) {
                 )}
             </SettingsGroup>
 
-            <SettingsGroup title="Clean-up">
+            <SettingsGroup title={t("account.cleanup.title")}>
                 {isLoadingSettings ? (
                     <SettingsRowsSkeleton rows={1} />
                 ) : (
                     <SettingsRows>
                         <ToggleRow
                             id="auto-delete"
-                            label="Delete old recordings"
-                            description="Removes recordings older than the period below"
+                            label={t("account.cleanup.autoDelete")}
+                            description={t("account.cleanup.autoDeleteDesc")}
                             checked={autoDeleteRecordings}
                             onCheckedChange={(checked) => {
                                 // The toggle settles retentionDays itself, so any
@@ -278,8 +285,8 @@ export function StorageSection({ isHosted = false }: StorageSectionProps) {
                         />
                         {autoDeleteRecordings && (
                             <SettingsRow
-                                label="Keep recordings for"
-                                description="Between 1 and 365 days"
+                                label={t("account.cleanup.keepFor")}
+                                description={t("account.cleanup.keepForDesc")}
                                 controlId="retention-days"
                                 control={
                                     <>
@@ -350,7 +357,7 @@ export function StorageSection({ isHosted = false }: StorageSectionProps) {
                                             className="squircle h-9.5 w-24 rounded-[var(--radius-control)] border-border text-right tabular-nums"
                                         />
                                         <span className="text-ui text-subtle">
-                                            days
+                                            {t("account.cleanup.days")}
                                         </span>
                                     </>
                                 }

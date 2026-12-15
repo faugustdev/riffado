@@ -15,6 +15,7 @@ import {
     Upload,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -86,13 +87,18 @@ function pickRecorderMimeType(): { mimeType: string; extension: string } {
     return { mimeType: "", extension: ".webm" };
 }
 
-function ocrProgressLabel(progress: BrowserOcrProgress): string {
+function ocrProgressLabel(
+    progress: BrowserOcrProgress,
+    t: ReturnType<typeof useI18n>["t"],
+): string {
     if (progress.status === "loading-model") {
         return typeof progress.progress === "number" && progress.progress > 0
-            ? `Loading PP-OCRv6 (${progress.progress}%)…`
-            : "Loading PP-OCRv6 model…";
+            ? t("dashboard.recorder.loadingOcrPct", {
+                  pct: progress.progress,
+              })
+            : t("dashboard.recorder.loadingOcrModel");
     }
-    return "Reading slide text (local OCR)…";
+    return t("dashboard.recorder.readingSlide");
 }
 
 function computeAnalyserRms(analyser: AnalyserNode): number {
@@ -173,6 +179,7 @@ export function WebRecorderDialog({
     onOpenChange,
     onUploaded,
 }: WebRecorderDialogProps) {
+    const { t } = useI18n();
     const [sourceMode, setSourceMode] = useState<AudioSourceMode>("mic");
     const [audioDevices, setAudioDevices] = useState<AudioDeviceOption[]>([]);
     const [selectedDeviceId, setSelectedDeviceId] = useState<string>("");
@@ -223,13 +230,15 @@ export function WebRecorderDialog({
                 .filter((d) => d.kind === "audioinput")
                 .map((d, idx) => ({
                     deviceId: d.deviceId,
-                    label: d.label.trim() || `Microphone ${idx + 1}`,
+                    label:
+                        d.label.trim() ||
+                        t("dashboard.recorder.microphoneN", { n: idx + 1 }),
                 }));
             setAudioDevices(inputs);
         } catch {
             // Device enumeration is best-effort before mic permission is granted.
         }
-    }, []);
+    }, [t]);
 
     useEffect(() => {
         if (!open) return;
@@ -367,13 +376,11 @@ export function WebRecorderDialog({
 
     const startRecording = async () => {
         if (typeof navigator === "undefined" || !navigator.mediaDevices) {
-            toast.error(
-                "Recording requires a secure HTTPS browser with MediaDevices.",
-            );
+            toast.error(t("dashboard.recorder.needsHttps"));
             return;
         }
         if (typeof MediaRecorder === "undefined") {
-            toast.error("This browser does not support MediaRecorder.");
+            toast.error(t("dashboard.recorder.noMediaRecorder"));
             return;
         }
 
@@ -404,7 +411,9 @@ export function WebRecorderDialog({
             });
             const acquired: MediaStream[] = [micStream];
             const micTrack = micStream.getAudioTracks()[0];
-            setActiveMicLabel(micTrack?.label || "Default microphone");
+            setActiveMicLabel(
+                micTrack?.label || t("dashboard.recorder.defaultMicrophone"),
+            );
             void refreshAudioDevices();
 
             if (audioCtx.state === "suspended") {
@@ -439,9 +448,7 @@ export function WebRecorderDialog({
                     tabSource.connect(dest);
                     tabSource.connect(analyser);
                 } else {
-                    toast.warning(
-                        "Shared tab has no audio track. Recording microphone and screen capture only.",
-                    );
+                    toast.warning(t("dashboard.recorder.tabNoAudio"));
                 }
 
                 // Keep Chromium's Web Audio pull graph clocked while mixing into dest.
@@ -512,7 +519,7 @@ export function WebRecorderDialog({
             toast.error(
                 err instanceof Error
                     ? err.message
-                    : "Could not start recording",
+                    : t("dashboard.recorder.startFailed"),
             );
         }
     };
@@ -575,7 +582,7 @@ export function WebRecorderDialog({
                     onProgress: (info) => setOcrProgress(info),
                 });
                 if (!result.text.trim()) {
-                    toast.warning("No readable text detected in that image.");
+                    toast.warning(t("dashboard.recorder.noReadableText"));
                     return;
                 }
                 setSlides((prev) => [
@@ -590,17 +597,21 @@ export function WebRecorderDialog({
                     },
                 ]);
                 toast.success(
-                    `Slide text extracted (${result.lineCount} lines, local OCR)`,
+                    t("dashboard.recorder.slideTextExtracted", {
+                        count: result.lineCount,
+                    }),
                 );
             } catch (err) {
                 toast.error(
-                    err instanceof Error ? err.message : "Local OCR failed",
+                    err instanceof Error
+                        ? err.message
+                        : t("dashboard.recorder.ocrFailed"),
                 );
             } finally {
                 setOcrProgress(null);
             }
         },
-        [ocrProgress],
+        [ocrProgress, t],
     );
 
     const handleSnapSharedTab = async () => {
@@ -615,7 +626,9 @@ export function WebRecorderDialog({
             );
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Could not capture screen",
+                err instanceof Error
+                    ? err.message
+                    : t("dashboard.recorder.captureFailed"),
             );
         }
     };
@@ -685,16 +698,20 @@ export function WebRecorderDialog({
                 throw new Error(
                     await getApiErrorMessage(
                         response,
-                        "Failed to upload recording",
+                        t("dashboard.recorder.uploadRejected"),
                     ),
                 );
             }
             const data = (await response.json()) as { id?: string };
-            toast.success("Recording saved to Riffado");
+            toast.success(t("dashboard.recorder.savedToRiffado"));
             onUploaded(data.id);
             onOpenChange(false);
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : "Upload failed");
+            toast.error(
+                err instanceof Error
+                    ? err.message
+                    : t("dashboard.recorder.uploadFailed"),
+            );
             setStatus("stopped");
         }
     };
@@ -711,7 +728,7 @@ export function WebRecorderDialog({
             open={open}
             onOpenChange={(next) => {
                 if (!next && isRecordingActive) {
-                    toast.warning("Stop recording before closing.");
+                    toast.warning(t("dashboard.recorder.stopBeforeClosing"));
                     return;
                 }
                 onOpenChange(next);
@@ -722,10 +739,9 @@ export function WebRecorderDialog({
                 className="squircle max-h-[88vh] overflow-y-auto sm:max-w-xl"
             >
                 <DialogHeader>
-                    <DialogTitle>Record audio</DialogTitle>
+                    <DialogTitle>{t("recorder.title")}</DialogTitle>
                     <DialogDescription>
-                        Record directly in your browser, bookmark highlights,
-                        and extract slide text locally with PP-OCRv6 ($0).
+                        {t("recorder.description")}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -735,7 +751,7 @@ export function WebRecorderDialog({
                             htmlFor="web-recorder-title"
                             className="text-xs font-medium text-muted-foreground"
                         >
-                            Title
+                            {t("recorder.fieldTitle")}
                         </label>
                         <input
                             id="web-recorder-title"
@@ -763,10 +779,10 @@ export function WebRecorderDialog({
                                     <Mic className="size-4 shrink-0" />
                                     <div>
                                         <div className="font-medium">
-                                            Microphone
+                                            {t("recorder.modeMic")}
                                         </div>
                                         <div className="text-xs text-muted-foreground">
-                                            Voice notes &amp; in-person
+                                            {t("recorder.modeMicDesc")}
                                         </div>
                                     </div>
                                 </button>
@@ -783,10 +799,10 @@ export function WebRecorderDialog({
                                     <MonitorSpeaker className="size-4 shrink-0" />
                                     <div>
                                         <div className="font-medium">
-                                            Meeting tab + Mic
+                                            {t("recorder.modeTab")}
                                         </div>
                                         <div className="text-xs text-muted-foreground">
-                                            Mix tab audio + snap slides
+                                            {t("recorder.modeTabDesc")}
                                         </div>
                                     </div>
                                 </button>
@@ -798,7 +814,7 @@ export function WebRecorderDialog({
                                         htmlFor="web-recorder-mic-select"
                                         className="shrink-0 text-xs text-muted-foreground"
                                     >
-                                        Input
+                                        {t("recorder.inputLabel")}
                                     </label>
                                     <select
                                         id="web-recorder-mic-select"
@@ -809,7 +825,7 @@ export function WebRecorderDialog({
                                         className="h-8 min-w-0 flex-1 rounded-[var(--radius-small)] border border-input bg-background px-2 text-xs text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                                     >
                                         <option value="">
-                                            System default microphone
+                                            {t("recorder.defaultMic")}
                                         </option>
                                         {audioDevices.map((dev) => (
                                             <option
@@ -846,17 +862,17 @@ export function WebRecorderDialog({
                                 <span className="truncate text-xs text-muted-foreground">
                                     {status === "recording"
                                         ? activeMicLabel
-                                            ? `Recording (${activeMicLabel})`
-                                            : "Recording"
+                                            ? `${t("recorder.statusRecording")} (${activeMicLabel})`
+                                            : t("recorder.statusRecording")
                                         : status === "paused"
-                                          ? "Paused"
+                                          ? t("recorder.statusPaused")
                                           : status === "stopped"
                                             ? recordedBlob
-                                                ? `Ready (${formatByteSize(recordedBlob.size)})`
-                                                : "Ready to save"
+                                                ? `${t("recorder.statusReady")} (${formatByteSize(recordedBlob.size)})`
+                                                : t("recorder.statusReady")
                                             : status === "uploading"
-                                              ? "Uploading…"
-                                              : "Ready"}
+                                              ? t("recorder.statusUploading")
+                                              : t("recorder.statusReady")}
                                 </span>
                             </div>
 
@@ -869,7 +885,7 @@ export function WebRecorderDialog({
                                         onClick={() => void startRecording()}
                                     >
                                         <Mic className="size-3.5" />
-                                        Start recording
+                                        {t("recorder.start")}
                                     </Button>
                                 ) : null}
 
@@ -884,12 +900,12 @@ export function WebRecorderDialog({
                                             {status === "paused" ? (
                                                 <>
                                                     <Play className="size-3.5" />
-                                                    Resume
+                                                    {t("recorder.resume")}
                                                 </>
                                             ) : (
                                                 <>
                                                     <Pause className="size-3.5" />
-                                                    Pause
+                                                    {t("recorder.pause")}
                                                 </>
                                             )}
                                         </Button>
@@ -900,7 +916,7 @@ export function WebRecorderDialog({
                                             onClick={stopRecording}
                                         >
                                             <Square className="size-3" />
-                                            Stop
+                                            {t("recorder.stop")}
                                         </Button>
                                     </>
                                 ) : null}
@@ -913,7 +929,7 @@ export function WebRecorderDialog({
                                             size="compact"
                                             onClick={resetSession}
                                         >
-                                            Discard
+                                            {t("recorder.discard")}
                                         </Button>
                                         <Button
                                             type="button"
@@ -925,7 +941,7 @@ export function WebRecorderDialog({
                                             }
                                         >
                                             <Upload className="size-3.5" />
-                                            Save to library
+                                            {t("recorder.save")}
                                         </Button>
                                     </>
                                 ) : null}
@@ -938,7 +954,7 @@ export function WebRecorderDialog({
                                         disabled
                                     >
                                         <Loader2 className="size-3.5 animate-spin" />
-                                        Saving…
+                                        {t("recorder.saving")}
                                     </Button>
                                 ) : null}
                             </div>
@@ -947,7 +963,7 @@ export function WebRecorderDialog({
                         {status === "stopped" && previewUrl ? (
                             <div className="flex flex-col gap-2 rounded-[var(--radius-small)] border border-border/70 bg-background/80 p-2.5">
                                 <div className="flex items-center justify-between text-xs text-muted-foreground">
-                                    <span>Preview recording</span>
+                                    <span>{t("recorder.previewTitle")}</span>
                                     {activeMicLabel ? (
                                         <span className="truncate">
                                             {activeMicLabel}
@@ -959,15 +975,15 @@ export function WebRecorderDialog({
                                     controls
                                     preload="metadata"
                                     src={previewUrl}
-                                    aria-label="Recorded audio preview"
+                                    aria-label={t(
+                                        "dashboard.recorder.previewAudioAria",
+                                    )}
                                     className="h-9 w-full"
                                 />
                                 {!capturedSignal ? (
                                     <p className="flex items-center gap-1.5 text-xs text-amber-500">
                                         <AlertTriangle className="size-3.5 shrink-0" />
-                                        Audio level stayed silent during
-                                        recording. Play it back to confirm
-                                        before saving.
+                                        {t("recorder.silentPreviewWarning")}
                                     </p>
                                 ) : null}
                             </div>
@@ -977,15 +993,17 @@ export function WebRecorderDialog({
                                     ref={canvasRef}
                                     width={520}
                                     height={56}
-                                    aria-label="Live microphone loudness meter"
+                                    aria-label={t(
+                                        "dashboard.recorder.levelMeterAria",
+                                    )}
                                     className="h-14 w-full rounded-[var(--radius-small)] bg-background/70"
                                 />
                                 {status === "recording" ? (
                                     <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                                         <span>
                                             {liveLevel > 0.04
-                                                ? "Voice detected"
-                                                : "Listening…"}
+                                                ? t("recorder.voiceDetected")
+                                                : t("recorder.listening")}
                                         </span>
                                         <div
                                             aria-hidden="true"
@@ -1007,12 +1025,11 @@ export function WebRecorderDialog({
                             <div className="flex items-start gap-2 rounded-[var(--radius-small)] border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-500">
                                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                                 <span>
-                                    No audio signal detected
-                                    {activeMicLabel
-                                        ? ` from "${activeMicLabel}"`
-                                        : ""}
-                                    . Check if your mic is muted or stop and
-                                    pick a different input device.
+                                    {t("recorder.noSignalWarning", {
+                                        device: activeMicLabel
+                                            ? ` (${activeMicLabel})`
+                                            : "",
+                                    })}
                                 </span>
                             </div>
                         ) : null}
@@ -1020,11 +1037,7 @@ export function WebRecorderDialog({
                         {hasEmptyBlob ? (
                             <div className="flex items-start gap-2 rounded-[var(--radius-small)] border border-rose-500/40 bg-rose-500/10 px-2.5 py-2 text-xs text-rose-500">
                                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                                <span>
-                                    No audio data was captured (0 bytes).
-                                    Discard and try selecting a different
-                                    microphone.
-                                </span>
+                                <span>{t("recorder.emptyBlobWarning")}</span>
                             </div>
                         ) : null}
                     </div>
@@ -1032,7 +1045,7 @@ export function WebRecorderDialog({
                     <div className="flex flex-col gap-2">
                         <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                Live highlights &amp; slides (OCR)
+                                {t("recorder.liveHighlights")}
                             </span>
                             <div className="flex items-center gap-1.5">
                                 {canSnapTab ? (
@@ -1046,7 +1059,7 @@ export function WebRecorderDialog({
                                         }
                                     >
                                         <Camera className="size-3.5" />
-                                        Snap tab
+                                        {t("recorder.snapTab")}
                                     </Button>
                                 ) : null}
                                 <Button
@@ -1057,17 +1070,19 @@ export function WebRecorderDialog({
                                     onClick={() =>
                                         slideInputRef.current?.click()
                                     }
-                                    title="Attach a slide screenshot or paste an image (Cmd+V) to extract text locally with PP-OCRv6"
+                                    title={t(
+                                        "dashboard.recorder.attachSlideTitle",
+                                    )}
                                 >
                                     {ocrProgress ? (
                                         <>
                                             <Loader2 className="size-3.5 animate-spin" />
-                                            {ocrProgressLabel(ocrProgress)}
+                                            {ocrProgressLabel(ocrProgress, t)}
                                         </>
                                     ) : (
                                         <>
                                             <ImagePlus className="size-3.5" />
-                                            Slide OCR
+                                            {t("recorder.slideOcr")}
                                         </>
                                     )}
                                 </Button>
@@ -1098,7 +1113,14 @@ export function WebRecorderDialog({
                                 onChange={(e) =>
                                     setHighlightDraft(e.target.value)
                                 }
-                                placeholder={`Add highlight at ${formatSegmentTimestamp(elapsedSeconds)} (or paste a slide screenshot with Cmd+V)…`}
+                                placeholder={t(
+                                    "recorder.highlightPlaceholder",
+                                    {
+                                        time: formatSegmentTimestamp(
+                                            elapsedSeconds,
+                                        ),
+                                    },
+                                )}
                                 className="h-9 flex-1 rounded-[var(--radius-control)] border border-input bg-background px-3 text-small text-strong outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                             />
                             <Button
@@ -1109,7 +1131,7 @@ export function WebRecorderDialog({
                                 className="h-9"
                             >
                                 <Bookmark className="size-3.5" />
-                                Mark
+                                {t("recorder.mark")}
                             </Button>
                         </form>
 
@@ -1134,7 +1156,9 @@ export function WebRecorderDialog({
                                         </div>
                                         <button
                                             type="button"
-                                            aria-label="Remove highlight"
+                                            aria-label={t(
+                                                "dashboard.recorder.removeHighlightAria",
+                                            )}
                                             onClick={() =>
                                                 setHighlights((prev) =>
                                                     prev.filter(
@@ -1171,7 +1195,9 @@ export function WebRecorderDialog({
                                         </div>
                                         <button
                                             type="button"
-                                            aria-label="Remove slide capture"
+                                            aria-label={t(
+                                                "dashboard.recorder.removeSlideAria",
+                                            )}
                                             onClick={() =>
                                                 setSlides((prev) =>
                                                     prev.filter(

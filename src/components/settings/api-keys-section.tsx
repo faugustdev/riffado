@@ -1,8 +1,10 @@
 "use client";
 
 import { formatDistanceToNow } from "date-fns";
+import { es as esDateLocale } from "date-fns/locale";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import {
     type ApiKey,
     ApiKeyDialog,
@@ -11,28 +13,42 @@ import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsRowsSkeleton } from "@/components/settings/toggle-row";
 import { Button } from "@/components/ui/button";
 import { getApiErrorMessage } from "@/lib/api-errors";
+import type { MessageKey, UiLocale } from "@/lib/i18n/messages";
 import { toast } from "@/lib/toast";
 
-function formatDate(value: string): string {
-    return new Date(value).toLocaleDateString(undefined, {
+type Translate = ReturnType<typeof useI18n>["t"];
+
+const SCOPE_KEYS: Record<string, MessageKey> = {
+    read: "api.keys.scopeRead",
+};
+
+function formatDate(value: string, locale: UiLocale): string {
+    return new Date(value).toLocaleDateString(locale, {
         year: "numeric",
         month: "short",
         day: "numeric",
     });
 }
 
-function formatRelative(value: string): string {
-    return formatDistanceToNow(new Date(value), { addSuffix: true });
+function formatRelative(value: string, locale: UiLocale): string {
+    return formatDistanceToNow(new Date(value), {
+        addSuffix: true,
+        ...(locale === "es" ? { locale: esDateLocale } : {}),
+    });
 }
 
 /** "read" -> "Read"; several scopes join with "and". */
-function formatScopes(scopes: string[]): string {
-    if (scopes.length === 0) return "No access";
-    const labels = scopes.map((s) => s.charAt(0).toUpperCase() + s.slice(1));
-    return labels.join(" and ");
+function formatScopes(scopes: string[], t: Translate): string {
+    if (scopes.length === 0) return t("api.keys.noAccess");
+    const labels = scopes.map((s) => {
+        const key = SCOPE_KEYS[s];
+        return key ? t(key) : s.charAt(0).toUpperCase() + s.slice(1);
+    });
+    return labels.join(t("api.keys.scopeJoin"));
 }
 
 export function ApiKeysSection() {
+    const { t, locale } = useI18n();
     const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -44,18 +60,18 @@ export function ApiKeysSection() {
                 throw new Error(
                     await getApiErrorMessage(
                         response,
-                        "Failed to fetch API keys",
+                        t("api.keys.fetchFailed"),
                     ),
                 );
             }
             const data = (await response.json()) as { apiKeys: ApiKey[] };
             setApiKeys(data.apiKeys);
         } catch {
-            toast.error("Failed to load API keys");
+            toast.error(t("api.keys.loadFailed"));
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [t]);
 
     useEffect(() => {
         refreshApiKeys();
@@ -70,25 +86,25 @@ export function ApiKeysSection() {
                 throw new Error(
                     await getApiErrorMessage(
                         response,
-                        "Failed to revoke API key",
+                        t("api.keys.revokeFailed"),
                     ),
                 );
             }
-            toast.success("API key revoked");
+            toast.success(t("api.keys.revokedToast"));
             await refreshApiKeys();
         } catch (error) {
             toast.error(
                 error instanceof Error
                     ? error.message
-                    : "Failed to revoke API key",
+                    : t("api.keys.revokeFailed"),
             );
         }
     };
 
     return (
         <SettingsGroup
-            title="API keys"
-            description="Read access to your recordings for scripts and other apps"
+            title={t("api.keys.title")}
+            description={t("api.keys.description")}
             action={
                 <Button
                     variant="ink"
@@ -96,7 +112,7 @@ export function ApiKeysSection() {
                     onClick={() => setIsCreateOpen(true)}
                 >
                     <Plus />
-                    Create key
+                    {t("api.common.createKey")}
                 </Button>
             }
         >
@@ -104,7 +120,7 @@ export function ApiKeysSection() {
                 <SettingsRowsSkeleton rows={2} />
             ) : apiKeys.length === 0 ? (
                 <p className="border-y border-hairline py-4 text-ui text-subtle">
-                    No keys yet
+                    {t("api.keys.empty")}
                 </p>
             ) : (
                 <ul className="flex flex-col divide-y divide-hairline border-y border-hairline">
@@ -118,7 +134,7 @@ export function ApiKeysSection() {
                                     {apiKey.name}
                                 </span>
                                 <span className="text-small leading-4 text-subtle">
-                                    {formatScopes(apiKey.scopes)} ·{" "}
+                                    {formatScopes(apiKey.scopes, t)} ·{" "}
                                     <span className="font-mono">
                                         {apiKey.keyPrefix}
                                     </span>
@@ -127,28 +143,45 @@ export function ApiKeysSection() {
                             <div className="flex w-44 shrink-0 flex-col gap-0.5 text-small leading-4 text-subtle">
                                 <span>
                                     {apiKey.lastUsedAt
-                                        ? `Used ${formatRelative(apiKey.lastUsedAt)}`
-                                        : "Never used"}
+                                        ? t("api.keys.usedAgo", {
+                                              when: formatRelative(
+                                                  apiKey.lastUsedAt,
+                                                  locale,
+                                              ),
+                                          })
+                                        : t("api.keys.neverUsed")}
                                 </span>
                                 <span>
                                     {apiKey.expiresAt
-                                        ? `Expires ${formatDate(apiKey.expiresAt)}`
-                                        : `Created ${formatDate(apiKey.createdAt)}`}
+                                        ? t("api.keys.expiresOn", {
+                                              date: formatDate(
+                                                  apiKey.expiresAt,
+                                                  locale,
+                                              ),
+                                          })
+                                        : t("api.keys.createdOn", {
+                                              date: formatDate(
+                                                  apiKey.createdAt,
+                                                  locale,
+                                              ),
+                                          })}
                                 </span>
                             </div>
                             <div className="ml-auto flex w-20 shrink-0 justify-end">
                                 {apiKey.revokedAt ? (
                                     <span className="text-small leading-4 text-subtle">
-                                        Revoked
+                                        {t("api.keys.revoked")}
                                     </span>
                                 ) : (
                                     <Button
                                         variant="ghost"
                                         size="compact"
                                         onClick={() => handleRevoke(apiKey.id)}
-                                        aria-label={`Revoke ${apiKey.name}`}
+                                        aria-label={t("api.keys.revokeAria", {
+                                            name: apiKey.name,
+                                        })}
                                     >
-                                        Revoke
+                                        {t("api.keys.revoke")}
                                     </Button>
                                 )}
                             </div>

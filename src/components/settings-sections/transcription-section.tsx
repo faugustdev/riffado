@@ -2,6 +2,8 @@
 
 import { KeyRound, Monitor, Server } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
+import { languageName } from "@/components/recording/format";
 import {
     summaryProviderStateFor,
     transcriptionProviderStateFor,
@@ -36,78 +38,102 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { useSettings } from "@/hooks/use-settings";
+import type { UiLocale } from "@/lib/i18n/messages";
 import { toast } from "@/lib/toast";
 
 // ISO-639-1 codes from Whisper's supported-languages list. Sticking to
 // languages with non-trivial user populations to keep the dropdown
 // scannable. Auto-detect already covers everything Whisper handles —
 // these entries just let users force a language for noisy recordings
-// or when auto-detect mis-routes (Slavic / Romance neighbours).
-const languageOptions = [
-    { label: "Detect automatically", value: null },
-    { label: "English", value: "en" },
-    { label: "Spanish", value: "es" },
-    { label: "French", value: "fr" },
-    { label: "German", value: "de" },
-    { label: "Italian", value: "it" },
-    { label: "Portuguese", value: "pt" },
-    { label: "Dutch", value: "nl" },
-    { label: "Swedish", value: "sv" },
-    { label: "Danish", value: "da" },
-    { label: "Norwegian", value: "no" },
-    { label: "Finnish", value: "fi" },
-    { label: "Polish", value: "pl" },
-    { label: "Czech", value: "cs" },
-    { label: "Ukrainian", value: "uk" },
-    { label: "Russian", value: "ru" },
-    { label: "Romanian", value: "ro" },
-    { label: "Hungarian", value: "hu" },
-    { label: "Greek", value: "el" },
-    { label: "Turkish", value: "tr" },
-    { label: "Arabic", value: "ar" },
-    { label: "Hebrew", value: "he" },
-    { label: "Hindi", value: "hi" },
-    { label: "Indonesian", value: "id" },
-    { label: "Vietnamese", value: "vi" },
-    { label: "Thai", value: "th" },
-    { label: "Chinese", value: "zh" },
-    { label: "Japanese", value: "ja" },
-    { label: "Korean", value: "ko" },
+// or when auto-detect mis-routes (Slavic / Romance neighbours). `null`
+// is auto-detect.
+const languageOptions: ReadonlyArray<string | null> = [
+    null,
+    "en",
+    "es",
+    "fr",
+    "de",
+    "it",
+    "pt",
+    "nl",
+    "sv",
+    "da",
+    "no",
+    "fi",
+    "pl",
+    "cs",
+    "uk",
+    "ru",
+    "ro",
+    "hu",
+    "el",
+    "tr",
+    "ar",
+    "he",
+    "hi",
+    "id",
+    "vi",
+    "th",
+    "zh",
+    "ja",
+    "ko",
 ];
 
 const qualityOptions = [
     {
-        label: "Fast",
         value: "fast",
-        description: "Faster transcription, lower accuracy",
+        labelKey: "transcription.quality.fast",
+        descriptionKey: "transcription.quality.fastDescription",
     },
     {
-        label: "Balanced",
         value: "balanced",
-        description: "Good balance of speed and accuracy",
+        labelKey: "transcription.quality.balanced",
+        descriptionKey: "transcription.quality.balancedDescription",
     },
     {
-        label: "Accurate",
         value: "accurate",
-        description: "Highest accuracy, slower transcription",
+        labelKey: "transcription.quality.accurate",
+        descriptionKey: "transcription.quality.accurateDescription",
     },
-];
+] as const;
 
-function formatIncludedSeconds(seconds: number | undefined): string {
-    if (!seconds) return "Included with your subscription";
-    return `Up to ${Math.round(seconds / 3600)}h of transcription per month`;
+type Translate = ReturnType<typeof useI18n>["t"];
+
+function formatIncludedSeconds(
+    seconds: number | undefined,
+    t: Translate,
+): string {
+    if (!seconds) return t("transcription.provider.includedUnlimited");
+    return t("transcription.provider.includedHours", {
+        hours: Math.round(seconds / 3600),
+    });
 }
 
 /** Start of the line that replaces settings hidden until a provider exists. */
 function missingProviderLead(
     canTranscribe: boolean,
     canWriteTitles: boolean,
+    t: Translate,
 ): string {
     if (!canTranscribe && !canWriteTitles) {
-        return "Automatic transcription and titles appear once you ";
+        return t("transcription.provider.missingBoth");
     }
-    if (!canTranscribe) return "Automatic transcription appears once you ";
-    return "Automatic titles appear once you ";
+    if (!canTranscribe) {
+        return t("transcription.provider.missingTranscription");
+    }
+    return t("transcription.provider.missingTitles");
+}
+
+/** Dropdown label for a Whisper language code; `null` (or unknown) is auto-detect. */
+function languageOptionLabel(
+    code: string | null,
+    t: Translate,
+    locale: UiLocale,
+): string {
+    if (code === null || !languageOptions.includes(code)) {
+        return t("transcription.defaults.detectLanguage");
+    }
+    return languageName(code, locale);
 }
 
 interface TranscriptionSectionProps {
@@ -126,6 +152,7 @@ export function TranscriptionSection({
     providers,
     onProvidersChange,
 }: TranscriptionSectionProps) {
+    const { t, locale } = useI18n();
     const { isLoadingSettings, isSavingSettings, setIsLoadingSettings } =
         useSettings();
     const [isSaving, setIsSaving] = useState(false);
@@ -196,7 +223,9 @@ export function TranscriptionSection({
             } catch (e) {
                 onProvidersChange(previous);
                 toast.error(
-                    e instanceof Error ? e.message : "Failed to update default",
+                    e instanceof Error
+                        ? e.message
+                        : t("transcription.provider.updateDefaultFailed"),
                 );
             }
         })();
@@ -223,7 +252,7 @@ export function TranscriptionSection({
         } catch {
             setAutoTranscribe(previous);
             pendingChangesRef.current.delete("autoTranscribe");
-            toast.error("Failed to save settings. Changes reverted.");
+            toast.error(t("settings.display.saveError"));
         } finally {
             setIsSaving(false);
         }
@@ -263,7 +292,7 @@ export function TranscriptionSection({
             setImportPlaudContent(prev.importPlaudContent);
             setTranscriptMode(prev.transcriptMode);
             setPreferredTranscriptSource(prev.preferredTranscriptSource);
-            toast.error("Failed to save settings. Changes reverted.");
+            toast.error(t("settings.display.saveError"));
         } finally {
             setIsSaving(false);
         }
@@ -405,7 +434,7 @@ export function TranscriptionSection({
                     pendingChangesRef.current.delete("syncTitleToPlaud");
                 }
             }
-            toast.error("Failed to save settings. Changes reverted.");
+            toast.error(t("settings.display.saveError"));
         } finally {
             setIsSaving(false);
         }
@@ -418,6 +447,9 @@ export function TranscriptionSection({
     const canTranscribe =
         transcriptionProviderStateFor(providers) !== "missing";
     const canWriteTitles = summaryProviderStateFor(providers) !== "missing";
+    const selectedQuality = qualityOptions.find(
+        (opt) => opt.value === transcriptionQuality,
+    );
 
     return (
         <div className="flex flex-col gap-11">
@@ -426,11 +458,11 @@ export function TranscriptionSection({
                     <output
                         className="squircle block h-27 animate-pulse rounded-[var(--radius-card)] border border-border bg-surface"
                         aria-busy="true"
-                        aria-label="Loading providers"
+                        aria-label={t("transcription.provider.loadingAria")}
                     />
                 ) : managed || credentials.length > 0 ? (
                     <OptionCardGroup
-                        label="Transcription provider"
+                        label={t("transcription.provider.groupLabel")}
                         value={selectedId}
                         onValueChange={handleSelectProvider}
                     >
@@ -442,8 +474,10 @@ export function TranscriptionSection({
                                 title={managed.provider}
                                 description={
                                     managed.available === false
-                                        ? "Not part of your current plan. Resubscribe to use it again"
-                                        : "Included with your Riffado plan"
+                                        ? t("transcription.provider.notInPlan")
+                                        : t(
+                                              "transcription.provider.includedInPlan",
+                                          )
                                 }
                                 disabled={managed.available === false}
                                 onSelect={handleSelectProvider}
@@ -451,6 +485,7 @@ export function TranscriptionSection({
                                 <OptionCardPanel>
                                     {formatIncludedSeconds(
                                         managed.includedSeconds,
+                                        t,
                                     )}
                                 </OptionCardPanel>
                             </OptionCard>
@@ -468,7 +503,7 @@ export function TranscriptionSection({
                                 title={provider.provider}
                                 description={
                                     providerSummaryLine(provider) ??
-                                    "Audio is sent to this provider"
+                                    t("transcription.provider.audioSent")
                                 }
                                 onSelect={handleSelectProvider}
                             />
@@ -477,22 +512,24 @@ export function TranscriptionSection({
                 ) : null}
                 {providers !== null && credentials.length === 0 ? (
                     <SettingsCard
-                        title="Your own provider"
-                        description="Any OpenAI-compatible service, or a model on your own server. Audio is sent to it"
+                        title={t("transcription.provider.ownTitle")}
+                        description={t("transcription.provider.ownDescription")}
                         action={
                             <Button asChild variant="quiet" size="compact">
-                                <a href="#providers">Add a provider</a>
+                                <a href="#providers">
+                                    {t("transcript.addProvider")}
+                                </a>
                             </Button>
                         }
                     />
                 ) : (
                     <p className="text-ui text-subtle">
-                        Summaries use the same providers.{" "}
+                        {t("transcription.provider.summariesShare")}{" "}
                         <a
                             href="#providers"
                             className="font-medium text-strong underline-offset-4 hover:underline"
                         >
-                            Add or edit providers
+                            {t("transcription.provider.addOrEdit")}
                         </a>
                     </p>
                 )}
@@ -507,16 +544,22 @@ export function TranscriptionSection({
                             {canTranscribe ? (
                                 <ToggleRow
                                     id="auto-transcribe"
-                                    label="Transcribe new recordings automatically"
-                                    description="As soon as they sync from your recorder"
+                                    label={t(
+                                        "transcription.defaults.autoTranscribeLabel",
+                                    )}
+                                    description={t(
+                                        "transcription.defaults.autoTranscribeDescription",
+                                    )}
                                     checked={autoTranscribe}
                                     onCheckedChange={handleAutoTranscribeChange}
                                     disabled={disabled}
                                 />
                             ) : null}
                             <SettingsRow
-                                label="Language"
-                                description="Set one if auto-detect gets it wrong"
+                                label={t("nav.language")}
+                                description={t(
+                                    "transcription.defaults.languageDescription",
+                                )}
                                 controlId="transcription-language"
                                 control={
                                     <Select
@@ -539,23 +582,24 @@ export function TranscriptionSection({
                                     >
                                         <SettingsSelectTrigger id="transcription-language">
                                             <SelectValue>
-                                                {languageOptions.find(
-                                                    (opt) =>
-                                                        opt.value ===
-                                                        defaultTranscriptionLanguage,
-                                                )?.label ||
-                                                    "Detect automatically"}
+                                                {languageOptionLabel(
+                                                    defaultTranscriptionLanguage,
+                                                    t,
+                                                    locale,
+                                                )}
                                             </SelectValue>
                                         </SettingsSelectTrigger>
                                         <SelectContent align="end">
-                                            {languageOptions.map((option) => (
+                                            {languageOptions.map((code) => (
                                                 <SelectItem
-                                                    key={option.value || "auto"}
-                                                    value={
-                                                        option.value || "auto"
-                                                    }
+                                                    key={code || "auto"}
+                                                    value={code || "auto"}
                                                 >
-                                                    {option.label}
+                                                    {languageOptionLabel(
+                                                        code,
+                                                        t,
+                                                        locale,
+                                                    )}
                                                 </SelectItem>
                                             ))}
                                         </SelectContent>
@@ -564,8 +608,12 @@ export function TranscriptionSection({
                             />
                             <ToggleRow
                                 id="speaker-diarization"
-                                label="Separate speakers"
-                                description="Labels who is talking (Speaker 1, Speaker 2). ElevenLabs Scribe supports it; other providers ignore it"
+                                label={t(
+                                    "transcription.defaults.diarizationLabel",
+                                )}
+                                description={t(
+                                    "transcription.defaults.diarizationDescription",
+                                )}
                                 checked={speakerDiarization}
                                 onCheckedChange={(checked) => {
                                     setSpeakerDiarization(checked);
@@ -577,8 +625,12 @@ export function TranscriptionSection({
                             />
                             {speakerDiarization && (
                                 <SettingsRow
-                                    label="Expected speakers"
-                                    description="A hint, not a hard limit. Auto works for most recordings"
+                                    label={t(
+                                        "transcription.defaults.speakerCountLabel",
+                                    )}
+                                    description={t(
+                                        "transcription.defaults.speakerCountDescription",
+                                    )}
                                     controlId="diarization-speaker-count"
                                     control={
                                         <Select
@@ -607,7 +659,9 @@ export function TranscriptionSection({
                                                 <SelectValue>
                                                     {diarizationSpeakerCount ===
                                                     null
-                                                        ? "Auto"
+                                                        ? t(
+                                                              "transcription.defaults.auto",
+                                                          )
                                                         : String(
                                                               diarizationSpeakerCount,
                                                           )}
@@ -615,7 +669,9 @@ export function TranscriptionSection({
                                             </SettingsSelectTrigger>
                                             <SelectContent align="end">
                                                 <SelectItem value="auto">
-                                                    Auto
+                                                    {t(
+                                                        "transcription.defaults.auto",
+                                                    )}
                                                 </SelectItem>
                                                 {Array.from(
                                                     { length: 32 },
@@ -634,8 +690,10 @@ export function TranscriptionSection({
                                 />
                             )}
                             <SettingsRow
-                                label="Quality"
-                                description="Trades speed for accuracy"
+                                label={t("transcription.quality.label")}
+                                description={t(
+                                    "transcription.quality.description",
+                                )}
                                 controlId="transcription-quality"
                                 control={
                                     <Select
@@ -650,11 +708,10 @@ export function TranscriptionSection({
                                     >
                                         <SettingsSelectTrigger id="transcription-quality">
                                             <SelectValue>
-                                                {qualityOptions.find(
-                                                    (opt) =>
-                                                        opt.value ===
-                                                        transcriptionQuality,
-                                                )?.label || "Balanced"}
+                                                {selectedQuality?.labelKey ??
+                                                    t(
+                                                        "transcription.quality.balanced",
+                                                    )}
                                             </SelectValue>
                                         </SettingsSelectTrigger>
                                         <SelectContent align="end">
@@ -665,10 +722,12 @@ export function TranscriptionSection({
                                                 >
                                                     <div>
                                                         <div>
-                                                            {option.label}
+                                                            {t(option.labelKey)}
                                                         </div>
                                                         <div className="text-xs text-muted-foreground">
-                                                            {option.description}
+                                                            {t(
+                                                                option.descriptionKey,
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </SelectItem>
@@ -680,8 +739,12 @@ export function TranscriptionSection({
                             {canWriteTitles ? (
                                 <ToggleRow
                                     id="auto-generate-title"
-                                    label="Name recordings automatically"
-                                    description="Writes a title from the transcript with your AI provider"
+                                    label={t(
+                                        "transcription.defaults.autoTitleLabel",
+                                    )}
+                                    description={t(
+                                        "transcription.defaults.autoTitleDescription",
+                                    )}
                                     checked={autoGenerateTitle}
                                     onCheckedChange={(checked) => {
                                         setAutoGenerateTitle(checked);
@@ -695,8 +758,12 @@ export function TranscriptionSection({
                             {canWriteTitles && autoGenerateTitle && (
                                 <ToggleRow
                                     id="sync-title-plaud"
-                                    label="Send titles to Plaud"
-                                    description="Renames the recording in your Plaud account too"
+                                    label={t(
+                                        "transcription.defaults.syncTitleLabel",
+                                    )}
+                                    description={t(
+                                        "transcription.defaults.syncTitleDescription",
+                                    )}
                                     checked={syncTitleToPlaud}
                                     onCheckedChange={(checked) => {
                                         setSyncTitleToPlaud(checked);
@@ -713,28 +780,33 @@ export function TranscriptionSection({
                                 {missingProviderLead(
                                     canTranscribe,
                                     canWriteTitles,
+                                    t,
                                 )}
                                 <a
                                     href="#providers"
                                     className="font-medium text-strong underline-offset-4 hover:underline"
                                 >
                                     {canTranscribe
-                                        ? "add a provider for summaries"
-                                        : "add a provider"}
+                                        ? t(
+                                              "transcription.provider.addForSummaries",
+                                          )
+                                        : t("transcription.provider.add")}
                                 </a>
                             </p>
                         )}
                     </div>
 
                     <SettingsGroup
-                        title="Plaud transcripts"
-                        description="For recordings Plaud already transcribed"
+                        title={t("transcription.plaud.title")}
+                        description={t("transcription.plaud.description")}
                     >
                         <SettingsRows>
                             <ToggleRow
                                 id="import-plaud-content"
-                                label="Import Plaud transcripts and summaries"
-                                description="Brings them in on sync instead of redoing the work with your own provider"
+                                label={t("transcription.plaud.importLabel")}
+                                description={t(
+                                    "transcription.plaud.importDescription",
+                                )}
                                 checked={importPlaudContent}
                                 onCheckedChange={(checked) =>
                                     handleImportSettingChange({
@@ -745,8 +817,10 @@ export function TranscriptionSection({
                             />
                             {importPlaudContent && (
                                 <SettingsRow
-                                    label="When Plaud has a transcript"
-                                    description="Keeping both also transcribes with your provider so you can compare"
+                                    label={t("transcription.plaud.modeLabel")}
+                                    description={t(
+                                        "transcription.plaud.modeDescription",
+                                    )}
                                     controlId="transcript-mode"
                                     control={
                                         <Select
@@ -763,10 +837,14 @@ export function TranscriptionSection({
                                             </SettingsSelectTrigger>
                                             <SelectContent align="end">
                                                 <SelectItem value="plaud_only">
-                                                    Use Plaud only
+                                                    {t(
+                                                        "transcription.plaud.modePlaudOnly",
+                                                    )}
                                                 </SelectItem>
                                                 <SelectItem value="keep_both">
-                                                    Keep both
+                                                    {t(
+                                                        "transcription.plaud.modeKeepBoth",
+                                                    )}
                                                 </SelectItem>
                                             </SelectContent>
                                         </Select>
@@ -775,8 +853,12 @@ export function TranscriptionSection({
                             )}
                             {importPlaudContent && (
                                 <SettingsRow
-                                    label="Primary transcript"
-                                    description="Shown first and used for summaries when both exist"
+                                    label={t(
+                                        "transcription.plaud.primaryLabel",
+                                    )}
+                                    description={t(
+                                        "transcription.plaud.primaryDescription",
+                                    )}
                                     controlId="preferred-transcript-source"
                                     control={
                                         <Select
@@ -797,7 +879,9 @@ export function TranscriptionSection({
                                                     Plaud
                                                 </SelectItem>
                                                 <SelectItem value="riffado">
-                                                    My provider
+                                                    {t(
+                                                        "transcription.plaud.primaryMine",
+                                                    )}
                                                 </SelectItem>
                                             </SelectContent>
                                         </Select>

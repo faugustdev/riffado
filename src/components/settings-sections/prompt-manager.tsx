@@ -3,6 +3,7 @@
 import { nanoid } from "nanoid";
 import { useEffect, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useI18n } from "@/components/i18n-provider";
 import { PromptList } from "@/components/settings/prompt-list";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsSelectTrigger } from "@/components/settings/settings-select";
@@ -27,7 +28,11 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { useSettings } from "@/hooks/use-settings";
-import { PROMPT_PRESETS } from "@/lib/ai/prompt-presets";
+import {
+    PROMPT_PRESETS,
+    titlePresetDescription,
+    titlePresetName,
+} from "@/lib/ai/prompt-presets";
 import { toast } from "@/lib/toast";
 
 interface CustomPrompt {
@@ -60,6 +65,7 @@ type EditingPrompt = {
  * Persists via PUT /api/settings/user, `titleGenerationPrompt` field.
  */
 export function PromptManager() {
+    const { t, locale } = useI18n();
     const confirm = useConfirm();
     const { isLoadingSettings, isSavingSettings, setIsLoadingSettings } =
         useSettings();
@@ -111,9 +117,9 @@ export function PromptManager() {
             if (!response.ok) {
                 throw new Error("Failed to save prompt settings");
             }
-            toast.success("Prompt settings saved");
+            toast.success(t("transcription.titlePrompts.saved"));
         } catch {
-            toast.error("Failed to save prompt settings");
+            toast.error(t("transcription.titlePrompts.saveFailed"));
         }
     };
 
@@ -144,10 +150,9 @@ export function PromptManager() {
 
     const handleDeleteCustomPrompt = (id: string) => {
         void confirm({
-            title: "Delete this custom prompt?",
-            description:
-                "Recordings already summarized with this prompt keep their existing summaries, but you won't be able to apply it again.",
-            confirmLabel: "Delete",
+            title: t("transcription.promptDialog.deleteTitle"),
+            description: t("transcription.promptDialog.deleteBody"),
+            confirmLabel: t("transcription.promptDialog.deleteConfirm"),
             destructive: true,
             onConfirm: async () => {
                 const updatedPrompts = customPrompts.filter((p) => p.id !== id);
@@ -163,37 +168,36 @@ export function PromptManager() {
         });
     };
 
-    const viewingText =
-        viewingPromptId &&
-        (PROMPT_PRESETS[viewingPromptId as keyof typeof PROMPT_PRESETS]
-            ?.prompt ||
-            customPrompts.find((p) => p.id === viewingPromptId)?.prompt ||
-            "");
+    const viewingPreset = viewingPromptId
+        ? PROMPT_PRESETS[viewingPromptId as keyof typeof PROMPT_PRESETS]
+        : undefined;
+    const viewingCustom = customPrompts.find((p) => p.id === viewingPromptId);
+
+    const viewingText = viewingPreset?.prompt || viewingCustom?.prompt || "";
 
     const viewingName =
-        viewingPromptId &&
-        (PROMPT_PRESETS[viewingPromptId as keyof typeof PROMPT_PRESETS]?.name ||
-            customPrompts.find((p) => p.id === viewingPromptId)?.name ||
-            "Prompt");
+        (viewingPreset
+            ? titlePresetName(viewingPreset.id, locale)
+            : viewingCustom?.name) || t("transcription.promptDialog.prompt");
 
-    const viewingDescription =
-        viewingPromptId &&
-        (PROMPT_PRESETS[viewingPromptId as keyof typeof PROMPT_PRESETS]
-            ?.description ||
-            "Custom prompt");
+    const viewingDescription = viewingPreset
+        ? titlePresetDescription(viewingPreset.id, locale)
+        : t("transcription.promptDialog.customDescription");
 
     return (
         <SettingsGroup
-            title="Titles"
-            description="The prompt used to name recordings"
+            title={t("transcription.titlePrompts.title")}
+            description={t("transcription.titlePrompts.description")}
         >
             {isLoadingSettings ? (
                 <SettingsRowsSkeleton rows={1} />
             ) : (
                 <SettingsRows>
                     <SettingsRow
-                        label="Title prompt"
-                        description="Used when Riffado names a recording"
+                        label={t("transcription.titlePrompts.selectLabel")}
+                        description={t(
+                            "transcription.titlePrompts.selectDescription",
+                        )}
                         controlId="selected-prompt"
                         control={
                             <Select
@@ -217,7 +221,10 @@ export function PromptManager() {
                                                 key={preset.id}
                                                 value={preset.id}
                                             >
-                                                {preset.name}
+                                                {titlePresetName(
+                                                    preset.id,
+                                                    locale,
+                                                )}
                                             </SelectItem>
                                         ),
                                     )}
@@ -226,7 +233,10 @@ export function PromptManager() {
                                             key={prompt.id}
                                             value={prompt.id}
                                         >
-                                            {prompt.name} (yours)
+                                            {t(
+                                                "transcription.titlePrompts.customSuffix",
+                                                { name: prompt.name },
+                                            )}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>
@@ -237,20 +247,20 @@ export function PromptManager() {
             )}
 
             <PromptList
-                title="Built-in title prompts"
+                title={t("transcription.titlePrompts.builtInTitle")}
                 items={Object.values(PROMPT_PRESETS).map((preset) => ({
                     id: preset.id,
-                    name: preset.name,
-                    description: preset.description,
+                    name: titlePresetName(preset.id, locale),
+                    description: titlePresetDescription(preset.id, locale),
                     active: selectedPromptId === preset.id,
                 }))}
                 onView={setViewingPromptId}
             />
 
             <PromptList
-                title="Your title prompts"
-                emptyText="None yet. Write one when the built-in prompts don't fit"
-                addLabel="New prompt"
+                title={t("transcription.titlePrompts.yoursTitle")}
+                emptyText={t("transcription.titlePrompts.empty")}
+                addLabel={t("transcription.promptList.newPrompt")}
                 onAdd={() => setEditingCustomPrompt({ name: "", prompt: "" })}
                 items={customPrompts.map((prompt) => ({
                     id: prompt.id,
@@ -302,19 +312,23 @@ export function PromptManager() {
                     <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
                         <DialogTitle>
                             {editingCustomPrompt.id
-                                ? "Edit Custom Prompt"
-                                : "Create Custom Prompt"}
+                                ? t("transcription.promptDialog.editTitle")
+                                : t("transcription.promptDialog.createTitle")}
                         </DialogTitle>
                         <DialogDescription>
-                            Create a custom prompt for title generation. Use{" "}
+                            {t("transcription.titlePrompts.dialogUse")}{" "}
                             <code className="px-1 py-0.5 bg-muted rounded">
                                 {"{transcription}"}
                             </code>{" "}
-                            as a placeholder for the transcription text.
+                            {t(
+                                "transcription.titlePrompts.dialogAsPlaceholder",
+                            )}
                         </DialogDescription>
                         <div className="space-y-4 mt-4">
                             <div className="space-y-2">
-                                <Label htmlFor="custom-prompt-name">Name</Label>
+                                <Label htmlFor="custom-prompt-name">
+                                    {t("transcription.promptDialog.name")}
+                                </Label>
                                 <Input
                                     id="custom-prompt-name"
                                     value={editingCustomPrompt.name}
@@ -328,12 +342,14 @@ export function PromptManager() {
                                                 : prev,
                                         )
                                     }
-                                    placeholder="My Custom Prompt"
+                                    placeholder={t(
+                                        "transcription.promptDialog.namePlaceholder",
+                                    )}
                                 />
                             </div>
                             <div className="space-y-2">
                                 <Label htmlFor="custom-prompt-text">
-                                    Prompt
+                                    {t("transcription.promptDialog.prompt")}
                                 </Label>
                                 <textarea
                                     id="custom-prompt-text"
@@ -374,7 +390,7 @@ Generate the title now:`}
                                     variant="outline"
                                     onClick={() => setEditingCustomPrompt(null)}
                                 >
-                                    Cancel
+                                    {t("transcription.promptDialog.cancel")}
                                 </Button>
                                 <Button
                                     onClick={() => {
@@ -383,7 +399,9 @@ Generate the title now:`}
                                             !editingCustomPrompt.prompt
                                         ) {
                                             toast.error(
-                                                "Name and prompt are required",
+                                                t(
+                                                    "transcription.promptDialog.namePromptRequired",
+                                                ),
                                             );
                                             return;
                                         }
@@ -396,7 +414,11 @@ Generate the title now:`}
                                         !editingCustomPrompt.prompt
                                     }
                                 >
-                                    {editingCustomPrompt.id ? "Save" : "Create"}
+                                    {editingCustomPrompt.id
+                                        ? t("transcription.promptDialog.save")
+                                        : t(
+                                              "transcription.promptDialog.create",
+                                          )}
                                 </Button>
                             </div>
                         </div>

@@ -18,6 +18,7 @@ import { Transformer } from "markmap-lib/no-plugins";
 import { Markmap } from "markmap-view";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { providerDisplayName } from "@/components/recording/format";
 import {
     type TranscribeOptions,
@@ -86,6 +87,7 @@ export function RecordingMindMapTab({
     onDelete,
     transcribe,
 }: RecordingMindMapTabProps) {
+    const { locale, t } = useI18n();
     const svgRef = useRef<SVGSVGElement | null>(null);
     const markmapRef = useRef<Markmap | null>(null);
     const [collapsed, setCollapsed] = useState(true);
@@ -209,7 +211,9 @@ export function RecordingMindMapTab({
             );
         } catch (err) {
             toast.error(
-                err instanceof Error ? err.message : "Failed to export PNG",
+                err instanceof Error
+                    ? err.message
+                    : t("player.mindmap.exportPngFailed"),
             );
         }
     };
@@ -226,7 +230,7 @@ export function RecordingMindMapTab({
     if (!hasTranscript) {
         return (
             <TranscribePrompt
-                message="Transcribe this recording to generate a mind map"
+                message={t("mindmap.needTranscript")}
                 {...transcribe}
             />
         );
@@ -236,7 +240,7 @@ export function RecordingMindMapTab({
         return (
             <div className="flex flex-col gap-3">
                 <StatusLine tone="working" className="text-ui text-subtle">
-                    {formatStreamStatusLabel(streamProgress, "mindmap")}
+                    {formatStreamStatusLabel(streamProgress, "mindmap", locale)}
                 </StatusLine>
                 {streamProgress?.preview ? (
                     <pre className="squircle max-h-64 overflow-auto rounded-[var(--radius-control)] border border-border bg-surface/50 p-3 font-mono text-xs whitespace-pre-wrap text-foreground/85">
@@ -256,11 +260,12 @@ export function RecordingMindMapTab({
             return (
                 <div className="flex flex-col items-start gap-4">
                     <p className="text-transcript text-subtle">
-                        Mind maps need an AI provider. Add one in Settings under
-                        AI for summaries.
+                        {t("mindmap.needProvider")}
                     </p>
                     <Button variant="quiet" size="compact" asChild>
-                        <Link href="/settings#ai">Open AI for summaries</Link>
+                        <Link href="/settings#ai">
+                            {t("overview.openAiSettings")}
+                        </Link>
                     </Button>
                 </div>
             );
@@ -270,12 +275,14 @@ export function RecordingMindMapTab({
             <div className="flex flex-col items-start gap-4">
                 <p className="text-transcript text-subtle">
                     {error
-                        ? `Couldn't generate mind map. ${error.message}`
-                        : "Visualize the key themes and branches of this recording as an interactive mind map."}
+                        ? t("mindmap.generateFailed", {
+                              message: error.message,
+                          })
+                        : t("mindmap.emptyDescription")}
                 </p>
                 <Button variant="quiet" size="compact" onClick={onGenerate}>
                     <Network className="size-3.5" />
-                    Generate mind map
+                    {t("mindmap.generate")}
                 </Button>
             </div>
         );
@@ -304,8 +311,8 @@ export function RecordingMindMapTab({
                                 onClick={() =>
                                     void markmapRef.current?.rescale(1.25)
                                 }
-                                aria-label="Zoom in"
-                                title="Zoom in"
+                                aria-label={t("player.mindmap.zoomIn")}
+                                title={t("player.mindmap.zoomIn")}
                             >
                                 <ZoomIn className="size-3.5" />
                             </Button>
@@ -316,8 +323,8 @@ export function RecordingMindMapTab({
                                 onClick={() =>
                                     void markmapRef.current?.rescale(0.8)
                                 }
-                                aria-label="Zoom out"
-                                title="Zoom out"
+                                aria-label={t("player.mindmap.zoomOut")}
+                                title={t("player.mindmap.zoomOut")}
                             >
                                 <ZoomOut className="size-3.5" />
                             </Button>
@@ -326,8 +333,8 @@ export function RecordingMindMapTab({
                                 variant="quiet"
                                 size="icon-compact"
                                 onClick={() => void markmapRef.current?.fit()}
-                                aria-label="Fit mind map"
-                                title="Fit to view"
+                                aria-label={t("player.mindmap.fitAria")}
+                                title={t("player.mindmap.fitTitle")}
                             >
                                 <Expand className="size-3.5" />
                             </Button>
@@ -338,19 +345,19 @@ export function RecordingMindMapTab({
                                 onClick={() => setCollapsed((c) => !c)}
                                 title={
                                     collapsed
-                                        ? "Expand all branches"
-                                        : "Collapse sub-branches"
+                                        ? t("player.mindmap.expandAllTitle")
+                                        : t("player.mindmap.collapseSubTitle")
                                 }
                             >
                                 {collapsed ? (
                                     <>
                                         <UnfoldVertical className="size-3.5" />
-                                        Expand
+                                        {t("mindmap.expand")}
                                     </>
                                 ) : (
                                     <>
                                         <FoldVertical className="size-3.5" />
-                                        Collapse
+                                        {t("mindmap.collapse")}
                                     </>
                                 )}
                             </Button>
@@ -366,12 +373,12 @@ export function RecordingMindMapTab({
                         {showSource ? (
                             <>
                                 <Network className="size-3.5" />
-                                Diagram
+                                {t("mindmap.diagram")}
                             </>
                         ) : (
                             <>
                                 <Code2 className="size-3.5" />
-                                Markdown
+                                {t("mindmap.markdown")}
                             </>
                         )}
                     </Button>
@@ -386,7 +393,7 @@ export function RecordingMindMapTab({
                                 size="compact"
                             >
                                 <Download className="size-3.5" />
-                                Export
+                                {t("mindmap.export")}
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-44">
@@ -395,17 +402,17 @@ export function RecordingMindMapTab({
                                     <DropdownMenuItem
                                         onSelect={handleExportSvg}
                                     >
-                                        Export SVG
+                                        {t("mindmap.exportSvg")}
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
                                         onSelect={() => void handleExportPng()}
                                     >
-                                        Export PNG
+                                        {t("mindmap.exportPng")}
                                     </DropdownMenuItem>
                                 </>
                             ) : null}
                             <DropdownMenuItem onSelect={handleExportMarkdown}>
-                                Export Markdown (.md)
+                                {t("mindmap.exportMd")}
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -416,8 +423,8 @@ export function RecordingMindMapTab({
                         size="icon-compact"
                         onClick={onGenerate}
                         disabled={isGenerating}
-                        aria-label="Regenerate mind map"
-                        title="Regenerate mind map"
+                        aria-label={t("mindmap.regenerate")}
+                        title={t("mindmap.regenerate")}
                     >
                         <RefreshCw
                             className={cn(
@@ -433,8 +440,8 @@ export function RecordingMindMapTab({
                         size="icon-compact"
                         onClick={onDelete}
                         disabled={isGenerating}
-                        aria-label="Delete mind map"
-                        title="Delete mind map"
+                        aria-label={t("mindmap.delete")}
+                        title={t("mindmap.delete")}
                     >
                         <Trash2 className="size-3.5" />
                     </Button>
@@ -445,10 +452,14 @@ export function RecordingMindMapTab({
                         size="icon-compact"
                         onClick={() => setFullscreen((f) => !f)}
                         aria-label={
-                            fullscreen ? "Exit fullscreen" : "Fullscreen"
+                            fullscreen
+                                ? t("mindmap.exitFullscreen")
+                                : t("mindmap.fullscreen")
                         }
                         title={
-                            fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"
+                            fullscreen
+                                ? `${t("mindmap.exitFullscreen")} (Esc)`
+                                : t("mindmap.fullscreen")
                         }
                     >
                         {fullscreen ? (
@@ -462,7 +473,7 @@ export function RecordingMindMapTab({
 
             {isGenerating ? (
                 <StatusLine tone="working" className="text-ui text-subtle">
-                    {formatStreamStatusLabel(streamProgress, "mindmap")}
+                    {formatStreamStatusLabel(streamProgress, "mindmap", locale)}
                 </StatusLine>
             ) : null}
 
@@ -480,19 +491,22 @@ export function RecordingMindMapTab({
                     <svg
                         ref={svgRef}
                         role="img"
-                        aria-label={`Mind map for ${recordingTitle}`}
+                        aria-label={t("player.mindmap.forRecordingAria", {
+                            title: recordingTitle,
+                        })}
                         className="size-full select-none"
                     />
                 </div>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-small text-muted-foreground">
-                <span>
-                    Scroll to zoom · Drag to pan · Click any circle to
-                    collapse/expand
-                </span>
+                <span>{t("mindmap.hint")}</span>
                 {facts.length > 0 ? (
-                    <span>Generated with {facts.join(" · ")}</span>
+                    <span>
+                        {t("mindmap.generatedWith", {
+                            facts: facts.join(" · "),
+                        })}
+                    </span>
                 ) : null}
             </div>
         </div>
