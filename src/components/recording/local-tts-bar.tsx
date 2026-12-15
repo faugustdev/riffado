@@ -10,6 +10,7 @@ import {
     X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 import {
@@ -44,6 +45,7 @@ export function LocalTtsBar({
     filenameHint = "audio-overview",
     className,
 }: LocalTtsBarProps) {
+    const { t } = useI18n();
     const [open, setOpen] = useState(false);
     const defaultPreset = pickDefaultTtsVoicePreset(languageHint);
     const [presetId, setPresetId] = useState(defaultPreset.id);
@@ -94,7 +96,7 @@ export function LocalTtsBar({
         }
         const spoken = markdownToSpeechText(summary, keyPoints, actionItems);
         if (!spoken) {
-            toast.error("No readable text in this note.");
+            toast.error(t("player.tts.noReadableText"));
             return;
         }
         await player.play({
@@ -127,10 +129,10 @@ export function LocalTtsBar({
                 size="compact"
                 onClick={() => setOpen(true)}
                 className={className}
-                title="Listen to this summary aloud offline in your browser (Supertonic 2 / Kokoro 82M, $0)"
+                title={t("player.tts.collapsedTooltip")}
             >
                 <Headphones className="size-3.5" />
-                Listen (local)
+                {t("player.tts.collapsed")}
             </Button>
         );
     }
@@ -148,7 +150,7 @@ export function LocalTtsBar({
                     className="size-3.5 shrink-0 text-muted-foreground"
                 />
                 <select
-                    aria-label="TTS voice"
+                    aria-label={t("player.tts.voiceAria")}
                     value={presetId}
                     disabled={isLoading || isPlaying}
                     onChange={(e) => setPresetId(e.target.value)}
@@ -162,7 +164,7 @@ export function LocalTtsBar({
                 </select>
 
                 <select
-                    aria-label="Speech speed"
+                    aria-label={t("player.tts.speedAria")}
                     value={speed}
                     disabled={isLoading || isPlaying}
                     onChange={(e) => setSpeed(Number(e.target.value))}
@@ -184,7 +186,7 @@ export function LocalTtsBar({
                         className="h-7 px-2.5 text-small"
                     >
                         <Pause className="size-3.5" />
-                        Pause
+                        {t("player.controls.pause")}
                     </Button>
                 ) : (
                     <Button
@@ -200,13 +202,17 @@ export function LocalTtsBar({
                                 <Loader2 className="size-3.5 animate-spin" />
                                 {typeof ttsState.progress === "number" &&
                                 ttsState.progress > 0
-                                    ? `Loading TTS (${ttsState.progress}%)…`
-                                    : "Loading TTS model…"}
+                                    ? t("player.tts.loadingPct", {
+                                          pct: ttsState.progress,
+                                      })
+                                    : t("player.tts.loadingModel")}
                             </>
                         ) : (
                             <>
                                 <Play className="size-3.5" />
-                                {isPaused ? "Resume" : "Play"}
+                                {isPaused
+                                    ? t("player.tts.resume")
+                                    : t("player.controls.play")}
                             </>
                         )}
                     </Button>
@@ -219,10 +225,10 @@ export function LocalTtsBar({
                         size="compact"
                         onClick={() => playerRef.current?.stop()}
                         className="h-7 px-2 text-small"
-                        aria-label="Stop local TTS"
+                        aria-label={t("player.tts.stopAria")}
                     >
                         <Square className="size-3" />
-                        Stop
+                        {t("player.tts.stop")}
                     </Button>
                 ) : null}
 
@@ -233,7 +239,7 @@ export function LocalTtsBar({
                         size="compact"
                         onClick={handleDownloadWav}
                         className="h-7 px-2 text-small"
-                        title="Download generated Audio Overview as WAV"
+                        title={t("player.tts.downloadWavTitle")}
                     >
                         <Download className="size-3.5" />
                         WAV
@@ -247,7 +253,7 @@ export function LocalTtsBar({
                             playerRef.current?.stop();
                             setOpen(false);
                         }}
-                        aria-label="Close local audio overview"
+                        aria-label={t("player.tts.closeAria")}
                         className="ml-auto inline-flex size-6 items-center justify-center rounded-[var(--radius-small)] text-muted-foreground transition-colors hover:bg-accent hover:text-strong"
                     >
                         <X className="size-3.5" />

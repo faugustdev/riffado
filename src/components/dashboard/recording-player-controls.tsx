@@ -18,6 +18,7 @@ import {
     useRef,
     useState,
 } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { NightSlider } from "@/components/recording/night-slider";
 import { DotWaveform } from "@/components/ui/dot-waveform";
 import { Slider } from "@/components/ui/slider";
@@ -75,6 +76,7 @@ export function RecordingPlayerControls({
     waveformStatus,
     onDecodeWaveform,
 }: Props) {
+    const { t } = useI18n();
     const seekDisabled = !duration;
     const ratio = duration > 0 ? currentTime / duration : 0;
     const canGenerateWaveform =
@@ -86,7 +88,11 @@ export function RecordingPlayerControls({
             <button
                 type="button"
                 onClick={onTogglePlay}
-                aria-label={isPlaying ? "Pause" : "Play"}
+                aria-label={
+                    isPlaying
+                        ? t("player.controls.pause")
+                        : t("player.controls.play")
+                }
                 className="motion-press flex size-11.5 shrink-0 items-center justify-center rounded-full bg-terracotta-bright text-night-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-terracotta-bright/40 lg:size-12"
             >
                 {isPlaying ? (
@@ -100,7 +106,9 @@ export function RecordingPlayerControls({
             </button>
 
             <NightIconButton
-                label={`Back ${SKIP_SECONDS} seconds`}
+                label={t("player.controls.backSeconds", {
+                    seconds: SKIP_SECONDS,
+                })}
                 onClick={() => onSkip(-SKIP_SECONDS)}
                 disabled={seekDisabled}
                 className="max-sm:hidden"
@@ -108,7 +116,9 @@ export function RecordingPlayerControls({
                 <RotateCcw className="size-5" strokeWidth={1.8} />
             </NightIconButton>
             <NightIconButton
-                label={`Forward ${SKIP_SECONDS} seconds`}
+                label={t("player.controls.forwardSeconds", {
+                    seconds: SKIP_SECONDS,
+                })}
                 onClick={() => onSkip(SKIP_SECONDS)}
                 disabled={seekDisabled}
                 className="max-sm:hidden"
@@ -133,7 +143,7 @@ export function RecordingPlayerControls({
                         max={100}
                         step={0.1}
                         disabled={seekDisabled}
-                        aria-label="Seek"
+                        aria-label={t("player.controls.seek")}
                     />
                 ) : (
                     <DotScrubber
@@ -156,8 +166,8 @@ export function RecordingPlayerControls({
                 <NightIconButton
                     label={
                         waveformStatus === "error"
-                            ? "Retry waveform"
-                            : "Generate waveform"
+                            ? t("player.controls.retryWaveform")
+                            : t("player.controls.generateWaveform")
                     }
                     onClick={onDecodeWaveform}
                     className="max-sm:hidden"
@@ -169,7 +179,9 @@ export function RecordingPlayerControls({
             <button
                 type="button"
                 onClick={onCycleSpeed}
-                aria-label={`Playback speed ${formatSpeed(playbackSpeed)}. Click to change.`}
+                aria-label={t("player.controls.speedAria", {
+                    speed: formatSpeed(playbackSpeed),
+                })}
                 className="motion-press flex h-7 w-10 shrink-0 items-center justify-center rounded-md text-xs font-semibold tabular-nums text-night-text outline-none hover:text-night-foreground focus-visible:ring-[3px] focus-visible:ring-night-text/40"
             >
                 {formatSpeed(playbackSpeed)}
@@ -242,6 +254,7 @@ function DotScrubber({
     busy: boolean;
     onSeekRatio: (ratio: number) => void;
 }) {
+    const { t } = useI18n();
     const ref = useRef<HTMLDivElement>(null);
     const [columns, setColumns] = useState(60);
 
@@ -284,11 +297,14 @@ function DotScrubber({
             ref={ref}
             role="slider"
             tabIndex={disabled ? -1 : 0}
-            aria-label="Seek"
+            aria-label={t("player.controls.seek")}
             aria-valuemin={0}
             aria-valuemax={Math.round(duration)}
             aria-valuenow={Math.round(currentTime)}
-            aria-valuetext={`${formatTimeLike(currentTime, duration)} of ${formatTimeLike(duration, duration)}`}
+            aria-valuetext={t("player.controls.scrubberValue", {
+                current: formatTimeLike(currentTime, duration),
+                total: formatTimeLike(duration, duration),
+            })}
             aria-disabled={disabled || undefined}
             aria-busy={busy || undefined}
             data-testid="player-scrubber"
@@ -332,6 +348,7 @@ function VolumeControl({
     onVolumeChange: (volume: number) => void;
     onToggleMute: () => void;
 }) {
+    const { t } = useI18n();
     const muted = volume === 0;
     const Icon = muted ? VolumeX : Volume2;
     return (
@@ -339,8 +356,8 @@ function VolumeControl({
             <PopoverPrimitive.Trigger asChild>
                 <button
                     type="button"
-                    aria-label="Volume"
-                    title="Volume"
+                    aria-label={t("player.controls.volume")}
+                    title={t("player.controls.volume")}
                     className="motion-press flex size-8 shrink-0 items-center justify-center rounded-full text-night-text outline-none hover:text-night-foreground focus-visible:ring-[3px] focus-visible:ring-night-text/40 max-lg:hidden"
                 >
                     <Icon className="size-4" strokeWidth={1.8} />
@@ -357,7 +374,11 @@ function VolumeControl({
                     <button
                         type="button"
                         onClick={onToggleMute}
-                        aria-label={muted ? "Unmute" : "Mute"}
+                        aria-label={
+                            muted
+                                ? t("player.controls.unmute")
+                                : t("player.controls.mute")
+                        }
                         className="motion-press flex size-7 shrink-0 items-center justify-center rounded-md text-subtle outline-none hover:text-strong focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     >
                         <Icon className="size-4" />
@@ -368,7 +389,7 @@ function VolumeControl({
                             onVolumeChange(value[0] ?? 75)
                         }
                         max={100}
-                        aria-label="Volume"
+                        aria-label={t("player.controls.volume")}
                     />
                 </PopoverPrimitive.Content>
             </PopoverPrimitive.Portal>
