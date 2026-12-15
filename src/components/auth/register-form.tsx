@@ -11,11 +11,9 @@ import {
     useState,
 } from "react";
 import {
-    AUTH_ERROR_COPY,
     type AuthClientError,
     MIN_PASSWORD_LENGTH,
     mapAuthError,
-    passwordTooShortMessage,
 } from "@/components/auth/auth-errors";
 import {
     AuthHeading,
@@ -23,6 +21,7 @@ import {
     AuthTerms,
     ErrorLink,
 } from "@/components/auth/auth-shell";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldInput } from "@/components/ui/field";
 import { sendVerificationEmail, signUp } from "@/lib/auth-client";
@@ -59,6 +58,7 @@ export function RegisterForm({
     requireEmailVerification,
     showTerms = false,
 }: RegisterFormProps) {
+    const { t } = useI18n();
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -78,6 +78,12 @@ export function RegisterForm({
     };
     const { push, refresh } = useRouter();
 
+    const passwordTooShort = (length: number) =>
+        t("connect.auth.passwordTooShort", {
+            min: MIN_PASSWORD_LENGTH,
+            length,
+        });
+
     const fail = (field: FieldName | "form", message: ReactNode) => {
         setErrors({ [field]: message });
         if (field !== "form") refs[field].current?.focus();
@@ -94,30 +100,33 @@ export function RegisterForm({
                 fail(
                     "email",
                     <>
-                        There's already an account with this email.{" "}
-                        <ErrorLink href="/login">Sign in</ErrorLink> instead
+                        {t("connect.register.emailTaken")}{" "}
+                        <ErrorLink href="/login">
+                            {t("connect.auth.signIn")}
+                        </ErrorLink>{" "}
+                        {t("connect.register.signInInstead")}
                     </>,
                 );
                 return;
             case "invalid-email":
-                fail("email", AUTH_ERROR_COPY.invalidEmail);
+                fail("email", t("connect.auth.invalidEmail"));
                 return;
             case "password-too-short":
-                fail("password", passwordTooShortMessage(password.length));
+                fail("password", passwordTooShort(password.length));
                 return;
             case "password-too-long":
-                fail("password", AUTH_ERROR_COPY.passwordTooLong);
+                fail("password", t("connect.auth.passwordTooLong"));
                 return;
             case "sign-up-disabled":
-                fail("form", AUTH_ERROR_COPY.signUpDisabled);
+                fail("form", t("connect.auth.signUpDisabled"));
                 return;
             case "rate-limited":
-                fail("form", AUTH_ERROR_COPY.rateLimited);
+                fail("form", t("connect.auth.rateLimited"));
                 return;
             default:
                 fail(
                     "form",
-                    error.message || "Couldn't create your account. Try again",
+                    error.message || t("connect.register.createFailed"),
                 );
         }
     };
@@ -125,13 +134,18 @@ export function RegisterForm({
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
 
-        if (!name.trim()) return fail("name", "Enter your name");
-        if (!email.trim()) return fail("email", "Enter your email");
+        if (!name.trim())
+            return fail("name", t("connect.register.nameRequired"));
+        if (!email.trim())
+            return fail("email", t("connect.auth.emailRequired"));
         if (password.length < MIN_PASSWORD_LENGTH) {
-            return fail("password", passwordTooShortMessage(password.length));
+            return fail("password", passwordTooShort(password.length));
         }
         if (password !== confirmPassword) {
-            return fail("confirmPassword", AUTH_ERROR_COPY.passwordsDontMatch);
+            return fail(
+                "confirmPassword",
+                t("connect.auth.passwordsDontMatch"),
+            );
         }
 
         setErrors({});
@@ -166,7 +180,7 @@ export function RegisterForm({
             push(POST_SIGN_UP_URL);
             refresh();
         } catch {
-            fail("form", AUTH_ERROR_COPY.network);
+            fail("form", t("connect.auth.network"));
         } finally {
             setIsLoading(false);
         }
@@ -178,13 +192,13 @@ export function RegisterForm({
 
     return (
         <>
-            <AuthHeading title="Create your account" />
+            <AuthHeading title={t("connect.register.title")} />
             <form
                 onSubmit={handleSubmit}
                 noValidate
                 className="flex flex-col gap-4"
             >
-                <Field label="Name" error={errors.name}>
+                <Field label={t("connect.auth.nameLabel")} error={errors.name}>
                     <FieldInput
                         ref={nameRef}
                         type="text"
@@ -199,7 +213,10 @@ export function RegisterForm({
                     />
                 </Field>
 
-                <Field label="Email" error={errors.email}>
+                <Field
+                    label={t("connect.auth.emailLabel")}
+                    error={errors.email}
+                >
                     <FieldInput
                         ref={emailRef}
                         type="email"
@@ -218,8 +235,10 @@ export function RegisterForm({
                 </Field>
 
                 <Field
-                    label="Password"
-                    hint={`At least ${MIN_PASSWORD_LENGTH} characters`}
+                    label={t("connect.auth.passwordLabel")}
+                    hint={t("connect.auth.passwordHint", {
+                        min: MIN_PASSWORD_LENGTH,
+                    })}
                     error={errors.password}
                 >
                     <FieldInput
@@ -237,7 +256,10 @@ export function RegisterForm({
                     />
                 </Field>
 
-                <Field label="Confirm password" error={errors.confirmPassword}>
+                <Field
+                    label={t("connect.auth.confirmPasswordLabel")}
+                    error={errors.confirmPassword}
+                >
                     <FieldInput
                         ref={confirmPasswordRef}
                         type="password"
@@ -263,14 +285,19 @@ export function RegisterForm({
                         className="w-full"
                         disabled={isLoading}
                     >
-                        {isLoading ? "Creating account…" : "Create account"}
+                        {isLoading
+                            ? t("connect.register.creating")
+                            : t("connect.register.create")}
                     </Button>
                 </div>
             </form>
 
             <div className="flex flex-col gap-5">
-                <AuthSwitch prompt="Already have an account?" href="/login">
-                    Sign in
+                <AuthSwitch
+                    prompt={t("connect.register.haveAccountPrompt")}
+                    href="/login"
+                >
+                    {t("connect.auth.signIn")}
                 </AuthSwitch>
                 {showTerms ? <AuthTerms /> : null}
             </div>
@@ -280,6 +307,7 @@ export function RegisterForm({
 
 /** "Check your email" after sign-up on instances that verify email. */
 function CheckYourEmail({ email }: { email: string }) {
+    const { t } = useI18n();
     const [lastSentAt, setLastSentAt] = useState(() => Date.now());
     const [now, setNow] = useState(() => Date.now());
     const [isResending, setIsResending] = useState(false);
@@ -305,17 +333,17 @@ function CheckYourEmail({ email }: { email: string }) {
             if (result.error) {
                 toast.error(
                     result.error.status === 429
-                        ? AUTH_ERROR_COPY.rateLimited
-                        : "Couldn't send the email. Try again in a minute",
+                        ? t("connect.auth.rateLimited")
+                        : t("connect.register.resendFailed"),
                 );
                 return;
             }
             const sentAt = Date.now();
             setLastSentAt(sentAt);
             setNow(sentAt);
-            toast.success("Email sent again");
+            toast.success(t("connect.register.emailSentAgain"));
         } catch {
-            toast.error(AUTH_ERROR_COPY.network);
+            toast.error(t("connect.auth.network"));
         } finally {
             setIsResending(false);
         }
@@ -323,10 +351,10 @@ function CheckYourEmail({ email }: { email: string }) {
 
     return (
         <>
-            <AuthHeading title="Check your email">
-                We sent a link to{" "}
-                <span className="font-medium text-strong">{email}</span>. Open
-                it within 24 hours to finish creating your account.
+            <AuthHeading title={t("connect.auth.checkYourEmail")}>
+                {t("connect.register.sentLinkTo")}{" "}
+                <span className="font-medium text-strong">{email}</span>
+                {t("connect.register.openWithin24h")}
             </AuthHeading>
             <div className="flex flex-col gap-3">
                 <Button
@@ -338,18 +366,22 @@ function CheckYourEmail({ email }: { email: string }) {
                     disabled={isResending || waitSeconds > 0}
                 >
                     {isResending
-                        ? "Sending…"
+                        ? t("connect.auth.sending")
                         : waitSeconds > 0
-                          ? `Resend email in ${waitSeconds}s`
-                          : "Resend email"}
+                          ? t("connect.register.resendIn", {
+                                seconds: waitSeconds,
+                            })
+                          : t("connect.register.resend")}
                 </Button>
                 <p className="text-small text-muted-foreground">
-                    Nothing after a few minutes? Check your spam folder, then
-                    resend
+                    {t("connect.register.checkSpam")}
                 </p>
             </div>
-            <AuthSwitch prompt="Already confirmed?" href="/login">
-                Sign in
+            <AuthSwitch
+                prompt={t("connect.register.alreadyConfirmedPrompt")}
+                href="/login"
+            >
+                {t("connect.auth.signIn")}
             </AuthSwitch>
         </>
     );

@@ -3,12 +3,14 @@
 import { useRouter } from "next/navigation";
 import posthog from "posthog-js";
 import { useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { signOut } from "@/lib/auth-client";
 import { toast } from "@/lib/toast";
 
 /** Outline "Sign out" button that ends the session and opens sign-in. */
 export function SignOutButton() {
+    const { t } = useI18n();
     const [pending, setPending] = useState(false);
     const { push, refresh } = useRouter();
 
@@ -24,7 +26,7 @@ export function SignOutButton() {
             push("/login");
             refresh();
         } catch {
-            toast.error("Couldn't sign out. Try again");
+            toast.error(t("connect.signOut.failed"));
             setPending(false);
         }
     };
@@ -37,7 +39,9 @@ export function SignOutButton() {
             onClick={handleSignOut}
             disabled={pending}
         >
-            {pending ? "Signing out…" : "Sign out"}
+            {pending
+                ? t("connect.signOut.inProgress")
+                : t("connect.signOut.button")}
         </Button>
     );
 }

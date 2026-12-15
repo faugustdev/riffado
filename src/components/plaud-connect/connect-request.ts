@@ -1,4 +1,5 @@
 import { parseApiError } from "@/lib/api-errors";
+import { translateMessage, type UiLocale } from "@/lib/i18n/messages";
 import { buildReportBugUrl } from "@/lib/report-bug";
 import { toast } from "@/lib/toast";
 
@@ -53,8 +54,11 @@ export function postJson(url: string, body: unknown): Promise<Response> {
  * The one toast after a connect succeeds, plus the server's warning (for
  * example a short-lived token) when it sent one.
  */
-export async function announceConnected(res: Response): Promise<void> {
-    toast.success("Plaud account connected");
+export async function announceConnected(
+    res: Response,
+    locale: UiLocale = "en",
+): Promise<void> {
+    toast.success(translateMessage(locale, "connect.toast.connected"));
     const data = (await res.json().catch(() => null)) as {
         warning?: unknown;
     } | null;

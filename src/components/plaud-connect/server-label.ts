@@ -1,3 +1,4 @@
+import { translateMessage, type UiLocale } from "@/lib/i18n/messages";
 import type { PlaudServerKey } from "@/lib/plaud/servers";
 
 const SHORT_LABELS: Record<Exclude<PlaudServerKey, "custom">, string> = {
@@ -24,9 +25,14 @@ function hostOf(apiBase: string | undefined): string | null {
 export function plaudServerName(
     server: PlaudServerKey | undefined,
     apiBase?: string,
+    locale: UiLocale = "en",
 ): string {
-    if (!server) return "Unknown";
-    if (server === "custom") return hostOf(apiBase) ?? "Custom server";
+    if (!server) return translateMessage(locale, "connect.server.unknown");
+    if (server === "custom") {
+        return (
+            hostOf(apiBase) ?? translateMessage(locale, "connect.server.custom")
+        );
+    }
     return SHORT_LABELS[server];
 }
 
@@ -34,17 +40,31 @@ export function plaudServerName(
 export function plaudServerPhrase(
     server: PlaudServerKey | undefined,
     apiBase?: string,
+    locale: UiLocale = "en",
 ): string | null {
     if (!server) return null;
-    if (server === "custom") return hostOf(apiBase) ?? "Custom server";
-    return `${SHORT_LABELS[server]} server`;
+    const name =
+        server === "custom"
+            ? (hostOf(apiBase) ??
+              translateMessage(locale, "connect.server.custom"))
+            : SHORT_LABELS[server];
+    return translateMessage(locale, "connect.server.phrase", { name });
 }
 
 /** Region shown next to an email code ("EU (Frankfurt)"). */
-export function plaudRegionFromApiBase(apiBase: string): string {
+export function plaudRegionFromApiBase(
+    apiBase: string,
+    locale: UiLocale = "en",
+): string {
     if (apiBase.includes("euc1")) return "EU (Frankfurt)";
-    if (apiBase.includes("apse1")) return "Asia Pacific (Singapore)";
-    if (apiBase.includes("api.plaud.cn")) return "China Mainland";
-    if (apiBase.includes("api.plaud.ai")) return "Global";
+    if (apiBase.includes("apse1")) {
+        return translateMessage(locale, "connect.server.regionApse1");
+    }
+    if (apiBase.includes("api.plaud.cn")) {
+        return translateMessage(locale, "connect.server.regionCn");
+    }
+    if (apiBase.includes("api.plaud.ai")) {
+        return translateMessage(locale, "connect.server.regionGlobal");
+    }
     return apiBase;
 }

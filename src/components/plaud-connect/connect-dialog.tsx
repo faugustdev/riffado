@@ -3,6 +3,7 @@
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import type * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DotLoader } from "@/components/ui/dot-loader";
@@ -50,16 +51,22 @@ export interface PlaudAccountSummary {
 export const CONNECTOR_DURATION_NOTE =
     "Up to 30 days with Connector 0.2.4 or newer; older versions about a day";
 
-const SUB_VIEW_COPY = {
-    email: {
-        title: "Email code",
-        description: "Plaud emails you a code. Works without the extension",
-    },
-    token: {
-        title: "Paste a token",
-        description: "For servers or browsers where the extension can't run",
-    },
-} as const;
+type Translate = ReturnType<typeof useI18n>["t"];
+
+function subViewCopy(
+    view: "email" | "token",
+    t: Translate,
+): { title: string; description: string } {
+    return view === "email"
+        ? {
+              title: t("connect.email.title"),
+              description: t("connect.email.subtitle"),
+          }
+        : {
+              title: t("connect.token.title"),
+              description: t("connect.token.subtitle"),
+          };
+}
 
 interface PlaudConnectDialogProps {
     open: boolean;
@@ -164,14 +171,15 @@ function useStoredAccount(enabled: boolean): {
 function reconnectBody(
     reason: PlaudReconnectReason | null | undefined,
     endsOn: string | null | undefined,
+    t: Translate,
 ): string {
     if (reason === "signed-out") {
-        return "Plaud ended the session Riffado was using. Sign in with the same account and syncing picks up where it stopped.";
+        return t("connect.reconnect.signedOut");
     }
     if (reason === "ending-soon" && endsOn) {
-        return `Your Plaud connection ends on ${endsOn}. Sign in with the same account to keep syncing.`;
+        return t("connect.reconnect.endingSoon", { endsOn });
     }
-    return "Sign in with the same account to renew the connection. Syncing carries on as before.";
+    return t("connect.reconnect.renew");
 }
 
 function ConnectFlow({
@@ -182,6 +190,7 @@ function ConnectFlow({
     reason,
     endsOn,
 }: Omit<PlaudConnectDialogProps, "open" | "onOpenChange">) {
+    const { t, locale } = useI18n();
     const hasConnector = useConnectorDetected();
     const fetched = useStoredAccount(
         intent === "reconnect" && accountProp === undefined,
@@ -252,8 +261,7 @@ function ConnectFlow({
         const bridge = window.__riffadoConnector;
         if (!bridge) {
             setFailure({
-                message:
-                    "Riffado Connector isn't answering. Reload this page and try again",
+                message: t("connect.dialog.connectorNotAnswering"),
             });
             return;
         }
@@ -274,20 +282,22 @@ function ConnectFlow({
                 setFailure(
                     await failureFromResponse(
                         res,
-                        "Couldn't connect Plaud",
+                        t("connect.dialog.connectFailed"),
                         "connect Plaud via connector extension",
                     ),
                 );
                 return;
             }
-            await announceConnected(res);
+            await announceConnected(res, locale);
             onConnected();
         } catch (err) {
-            setFailure(failureFromError(err, "Couldn't connect Plaud"));
+            setFailure(
+                failureFromError(err, t("connect.dialog.connectFailed")),
+            );
         } finally {
             setWaiting(false);
         }
-    }, [onConnected]);
+    }, [onConnected, t, locale]);
 
     const animation = cn(
         direction !== null &&
@@ -297,7 +307,7 @@ function ConnectFlow({
     );
 
     if (view !== "main") {
-        const copy = SUB_VIEW_COPY[view];
+        const copy = subViewCopy(view, t);
         return (
             <div key={view} className={animation}>
                 <ConnectHeader
@@ -336,8 +346,12 @@ function ConnectFlow({
     let title: string;
     let description: React.ReactNode;
     if (intent === "reconnect") {
-        title = "Sign in to Plaud again";
-        const server = plaudServerPhrase(account?.server, account?.apiBase);
+        title = t("connect.dialog.reconnectTitle");
+        const server = plaudServerPhrase(
+            account?.server,
+            account?.apiBase,
+            locale,
+        );
         const parts = [account?.email, server].filter(Boolean);
         description = accountLoading ? (
             <span
@@ -347,47 +361,44 @@ function ConnectFlow({
         ) : parts.length > 0 ? (
             parts.join(" · ")
         ) : (
-            "Use the same Plaud account as before"
+            t("connect.dialog.reconnectFallback")
         );
     } else if (intent === "switch") {
-        title = "Sign in to another Plaud account";
-        description = "Your recordings stay. New ones come from this account";
+        title = t("connect.dialog.switchTitle");
+        description = t("connect.dialog.switchDescription");
     } else {
-        title = "Connect your Plaud account";
-        description = "New recordings sync here from your Plaud account";
+        title = t("connect.dialog.title");
+        description = t("connect.dialog.description");
     }
 
     const steps: ConnectStep[] = hasConnector
         ? [
-              { title: "Riffado Connector added", state: "done" },
+              { title: t("connect.steps.connectorAdded"), state: "done" },
               {
-                  title: "Sign in to Plaud as you usually do",
-                  description:
-                      "Google, Apple or email. Riffado never sees your password",
+                  title: t("connect.steps.signInAsUsual"),
+                  description: t("connect.steps.signInAsUsualDescription"),
                   state: waiting ? "working" : "todo",
               },
               {
-                  title: "Come back here, connected",
-                  description: CONNECTOR_DURATION_NOTE,
+                  title: t("connect.steps.comeBack"),
+                  description: t("connect.connector.durationNote"),
                   state: "todo",
               },
           ]
         : [
               {
-                  title: "Add Riffado Connector to your browser",
-                  description:
-                      "A small extension for Chrome. It passes your Plaud sign-in to Riffado",
+                  title: t("connect.steps.addConnector"),
+                  description: t("connect.steps.addConnectorDescription"),
                   state: "todo",
               },
               {
-                  title: "Sign in to Plaud as you usually do",
-                  description:
-                      "Google, Apple or email. Riffado never sees your password",
+                  title: t("connect.steps.signInAsUsual"),
+                  description: t("connect.steps.signInAsUsualDescription"),
                   state: "todo",
               },
               {
-                  title: "Come back here, connected",
-                  description: "Your recordings start syncing right away",
+                  title: t("connect.steps.comeBack"),
+                  description: t("connect.steps.comeBackDescription"),
                   state: "todo",
               },
           ];
@@ -396,27 +407,29 @@ function ConnectFlow({
     if (!hasConnector) {
         note = installOpened ? (
             <>
-                Added it?{" "}
+                {t("connect.note.addedIt")}{" "}
                 <button
                     type="button"
                     onClick={() => window.location.reload()}
                     className={inlineLinkClass}
                 >
-                    Reload this page
+                    {t("connect.note.reload")}
                 </button>{" "}
-                so Riffado can find it
+                {t("connect.note.soRiffadoCanFindIt")}
             </>
         ) : (
-            "Stays connected for up to 30 days. We'll ask you to sign in again after that"
+            t("connect.note.staysConnected")
         );
     } else if (waiting) {
-        note =
-            "Finish signing in on the plaud.ai tab. This dialog updates by itself";
+        note = t("connect.note.finishSignIn");
     } else if (intent === "reconnect") {
-        note = `Opens plaud.ai in a new tab. ${CONNECTOR_DURATION_NOTE}`;
+        note = `${t("connect.note.opensNewTab")}. ${t("connect.connector.durationNote")}`;
     } else {
-        note = "Opens plaud.ai in a new tab";
+        note = t("connect.note.opensNewTab");
     }
+
+    const emailCopy = subViewCopy("email", t);
+    const tokenCopy = subViewCopy("token", t);
 
     return (
         <div key={view} className={animation}>
@@ -424,7 +437,7 @@ function ConnectFlow({
 
             {intent === "reconnect" ? (
                 <p className="px-6 pt-5 text-dialog-body text-foreground">
-                    {reconnectBody(reason, endsOn)}
+                    {reconnectBody(reason, endsOn, t)}
                 </p>
             ) : (
                 <ConnectSteps steps={steps} className="px-6 pt-6" />
@@ -448,7 +461,7 @@ function ConnectFlow({
                             rel="noopener noreferrer"
                             onClick={() => setInstallOpened(true)}
                         >
-                            Add Riffado Connector
+                            {t("connect.dialog.addConnector")}
                         </a>
                     </Button>
                 ) : waiting ? (
@@ -458,7 +471,7 @@ function ConnectFlow({
                         className="squircle flex h-11 w-full items-center justify-center gap-2.5 rounded-[var(--radius-control)] bg-accent text-[15px] font-semibold text-strong outline-none dark:bg-night-border"
                     >
                         <DotLoader />
-                        Waiting for plaud.ai sign-in…
+                        {t("connect.dialog.waiting")}
                     </output>
                 ) : (
                     <Button
@@ -471,7 +484,7 @@ function ConnectFlow({
                         onClick={() => void connectWithConnector()}
                         className="w-full"
                     >
-                        Continue with Plaud
+                        {t("connect.dialog.continueWithPlaud")}
                         {intent === "reconnect" && (
                             <ArrowUpRight
                                 aria-hidden="true"
@@ -487,18 +500,18 @@ function ConnectFlow({
 
             <div className="flex flex-col border-t border-hairline bg-dialog-footer pt-2 pb-3">
                 <p className="px-6 pt-2.5 pb-0.5 text-xs font-medium text-muted-foreground">
-                    Other ways to connect
+                    {t("connect.dialog.otherWays")}
                 </p>
                 <OtherWayRow
                     ref={emailRowRef}
-                    title={SUB_VIEW_COPY.email.title}
-                    description={SUB_VIEW_COPY.email.description}
+                    title={emailCopy.title}
+                    description={emailCopy.description}
                     onClick={() => showView("email")}
                 />
                 <OtherWayRow
                     ref={tokenRowRef}
-                    title={SUB_VIEW_COPY.token.title}
-                    description={SUB_VIEW_COPY.token.description}
+                    title={tokenCopy.title}
+                    description={tokenCopy.description}
                     onClick={() => showView("token")}
                 />
             </div>

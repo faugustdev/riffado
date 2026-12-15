@@ -2,6 +2,7 @@
 
 import { Check } from "lucide-react";
 import type * as React from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { DotLoader } from "@/components/ui/dot-loader";
 import { cn } from "@/lib/utils";
 
@@ -14,11 +15,14 @@ export interface ConnectStep {
     state: ConnectStepState;
 }
 
-const STATE_LABEL: Record<ConnectStepState, string> = {
-    todo: "",
-    working: "In progress: ",
-    done: "Done: ",
-};
+function stateLabel(
+    state: ConnectStepState,
+    t: ReturnType<typeof useI18n>["t"],
+): string {
+    if (state === "working") return t("connect.steps.inProgress");
+    if (state === "done") return t("connect.steps.done");
+    return "";
+}
 
 function StepMarker({
     index,
@@ -60,6 +64,7 @@ export function ConnectSteps({
     steps: ConnectStep[];
     className?: string;
 }): React.ReactElement {
+    const { t } = useI18n();
     return (
         <ol className={cn("flex flex-col", className)}>
             {steps.map((step, i) => {
@@ -90,7 +95,7 @@ export function ConnectSteps({
                                 )}
                             >
                                 <span className="sr-only">
-                                    {STATE_LABEL[step.state]}
+                                    {stateLabel(step.state, t)}
                                 </span>
                                 {step.title}
                             </p>

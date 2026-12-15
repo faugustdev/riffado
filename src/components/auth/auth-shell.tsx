@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { LogoWordmark } from "@/components/icons/logo";
 import { DotWaveformBand } from "@/components/ui/dot-waveform-band";
 import { cn } from "@/lib/utils";
@@ -63,6 +66,7 @@ export function AuthShell({
  * source offer for visitors who aren't signed in.
  */
 function AuthSourceLine() {
+    const { t } = useI18n();
     const linkClass =
         "rounded-sm outline-none hover:text-subtle focus-visible:ring-[3px] focus-visible:ring-ring/50";
     return (
@@ -73,7 +77,7 @@ function AuthSourceLine() {
                 rel="noopener noreferrer"
                 className={linkClass}
             >
-                Source code
+                {t("dashboard.links.sourceCode")}
             </a>
             <span aria-hidden="true"> · </span>
             <a
@@ -173,21 +177,22 @@ export function AuthSwitch({
 
 /** Hosted-only consent line under the sign-in and sign-up forms. */
 export function AuthTerms() {
+    const { t } = useI18n();
     return (
         <p className="text-center text-small text-muted-foreground">
-            By continuing you agree to the{" "}
+            {t("connect.auth.termsLead")}{" "}
             <Link
                 href="/terms"
                 className="text-subtle underline decoration-1 underline-offset-3 hover:text-strong"
             >
-                Terms
+                {t("connect.auth.terms")}
             </Link>{" "}
-            and{" "}
+            {t("connect.auth.termsAnd")}{" "}
             <Link
                 href="/privacy"
                 className="text-subtle underline decoration-1 underline-offset-3 hover:text-strong"
             >
-                Privacy Policy
+                {t("connect.auth.privacyPolicy")}
             </Link>
         </p>
     );

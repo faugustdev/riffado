@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { SettingsSelectTrigger } from "@/components/settings/settings-select";
 import { Button } from "@/components/ui/button";
 import { Field, FieldInput } from "@/components/ui/field";
@@ -14,6 +15,7 @@ import {
     DEFAULT_SERVER_KEY,
     PLAUD_SERVERS,
     type PlaudServerKey,
+    plaudServerLabel,
 } from "@/lib/plaud/servers";
 import {
     announceConnected,
@@ -66,6 +68,7 @@ export function PasteTokenView({
     defaultServer = DEFAULT_SERVER_KEY,
     defaultCustomApiBase = "",
 }: PasteTokenViewProps) {
+    const { t, locale } = useI18n();
     const [token, setToken] = useState("");
     const [serverKey, setServerKey] = useState<PlaudServerKey>(defaultServer);
     const [customApiBase, setCustomApiBase] = useState(defaultCustomApiBase);
@@ -85,11 +88,9 @@ export function PasteTokenView({
         const trimmed = token.trim().replace(/^Bearer\s+/i, "");
         const missingToken = !trimmed;
         const missingCustom = serverKey === "custom" && !apiBase;
-        setTokenError(
-            missingToken ? "Paste your Plaud access token first" : null,
-        );
+        setTokenError(missingToken ? t("connect.token.tokenRequired") : null);
         setCustomError(
-            missingCustom ? "Enter your custom Plaud API URL" : null,
+            missingCustom ? t("connect.token.customUrlRequired") : null,
         );
         if (missingToken || missingCustom) return;
         setFailure(null);
@@ -104,22 +105,20 @@ export function PasteTokenView({
                 setFailure(
                     await failureFromResponse(
                         res,
-                        "Couldn't connect with this token",
+                        t("connect.token.connectFailed"),
                         "connect Plaud via pasted access token",
                     ),
                 );
                 return;
             }
-            await announceConnected(res);
+            await announceConnected(res, locale);
             onConnected();
         } catch (err) {
-            setFailure(
-                failureFromError(err, "Couldn't connect with this token"),
-            );
+            setFailure(failureFromError(err, t("connect.token.connectFailed")));
         } finally {
             setIsLoading(false);
         }
-    }, [token, apiBase, serverKey, onConnected]);
+    }, [token, apiBase, serverKey, onConnected, t, locale]);
 
     return (
         <form
@@ -132,34 +131,29 @@ export function PasteTokenView({
         >
             {isChina ? (
                 <p className="text-small text-subtle">
-                    The Riffado Connector doesn't cover China (plaud.cn)
-                    accounts, so paste a token from {webHost}.
+                    {t("connect.token.chinaNotice", { webHost })}
                 </p>
             ) : (
                 <div className="squircle flex flex-col gap-1 rounded-[var(--radius-inner)] bg-quiet px-3.5 py-3">
                     <p className="text-small font-medium text-strong">
-                        Sign in with Plaud or the email code lasts longer
+                        {t("connect.token.longerTitle")}
                     </p>
                     <p className="text-small text-subtle">
-                        A token copied from the Plaud web app lasts about a day.
-                        Sign in with Plaud lasts up to 30 days with Connector
-                        0.2.4 or newer, about a day with older versions. The
-                        email code lasts 30 days, but only for Plaud accounts
-                        that sign in with email and password.{" "}
+                        {t("connect.token.longerBody")}{" "}
                         <button
                             type="button"
                             onClick={onUseConnector}
                             className={inlineLinkClass}
                         >
-                            Sign in with Plaud
+                            {t("connect.token.useSignIn")}
                         </button>{" "}
-                        or{" "}
+                        {t("connect.token.or")}{" "}
                         <button
                             type="button"
                             onClick={onUseEmail}
                             className={inlineLinkClass}
                         >
-                            use the email code
+                            {t("connect.token.useEmailCode")}
                         </button>
                     </p>
                 </div>
@@ -168,12 +162,12 @@ export function PasteTokenView({
             <div className="flex flex-col gap-2">
                 <Field
                     id="plaud-region"
-                    label="Plaud region"
+                    label={t("connect.token.regionLabel")}
                     hint={
                         <>
-                            Find it in the host of any{" "}
-                            <span className="font-mono">{apiHint}</span> request
-                            in your browser's Network tab
+                            {t("connect.token.regionHintBefore")}{" "}
+                            <span className="font-mono">{apiHint}</span>{" "}
+                            {t("connect.token.regionHintAfter")}
                         </>
                     }
                 >
@@ -197,7 +191,7 @@ export function PasteTokenView({
                                 Object.keys(PLAUD_SERVERS) as PlaudServerKey[]
                             ).map((key) => (
                                 <SelectItem key={key} value={key}>
-                                    {PLAUD_SERVERS[key].label}
+                                    {plaudServerLabel(key, locale)}
                                 </SelectItem>
                             ))}
                         </SelectContent>
@@ -206,7 +200,7 @@ export function PasteTokenView({
                 {serverKey === "custom" && (
                     <Field
                         id="plaud-custom-api"
-                        label="Custom API URL"
+                        label={t("connect.token.customApiLabel")}
                         error={customError}
                     >
                         <FieldInput
@@ -226,11 +220,13 @@ export function PasteTokenView({
 
             <Field
                 id="plaud-access-token"
-                label="Access token"
+                label={t("connect.token.accessTokenLabel")}
                 hint={
                     isChina
-                        ? `Copy it from a signed-in ${webHost} session`
-                        : `Copy it from a signed-in ${webHost} session. Tokens are encrypted before they're stored`
+                        ? t("connect.token.copyFromSession", { webHost })
+                        : t("connect.token.copyFromSessionEncrypted", {
+                              webHost,
+                          })
                 }
                 error={tokenError}
             >
@@ -255,12 +251,12 @@ export function PasteTokenView({
 
             <details className="group text-small text-subtle">
                 <summary className="w-fit cursor-pointer rounded-sm outline-none select-none hover:text-strong focus-visible:ring-[3px] focus-visible:ring-ring/50">
-                    How do I get my token?
+                    {t("connect.guide.title")}
                 </summary>
                 <div className="mt-3 flex flex-col gap-3">
                     <ol className="ml-4 flex list-decimal flex-col gap-1">
                         <li>
-                            Open{" "}
+                            {t("connect.guide.open")}{" "}
                             <a
                                 href={webOrigin}
                                 target="_blank"
@@ -269,47 +265,48 @@ export function PasteTokenView({
                             >
                                 {webHost}
                             </a>{" "}
-                            and sign in (Google, Apple or email).
+                            {t("connect.guide.signIn")}
                         </li>
                         <li>
-                            Open DevTools (F12), then{" "}
-                            <span className="font-medium">Application</span>,{" "}
-                            <span className="font-medium">Cookies</span>,{" "}
+                            {t("connect.guide.devtools")}{" "}
+                            <span className="font-medium">
+                                {t("connect.guide.application")}
+                            </span>
+                            {", "}
+                            <span className="font-medium">
+                                {t("connect.guide.cookies")}
+                            </span>
+                            {", "}
                             <span className="font-mono">{webOrigin}</span>.
                         </li>
                         <li>
-                            Copy the value of{" "}
-                            <span className="font-mono">pld_ut</span> (it starts
-                            with <span className="font-mono">eyJ</span>) and
-                            paste it above. Pick the region matching the{" "}
-                            <span className="font-mono">{apiHint}</span> host in
-                            the Network tab.
+                            {t("connect.guide.copyValueOf")}{" "}
+                            <span className="font-mono">pld_ut</span>{" "}
+                            {t("connect.guide.startsWith")}{" "}
+                            <span className="font-mono">eyJ</span>{" "}
+                            {t("connect.guide.andPaste")}{" "}
+                            <span className="font-mono">{apiHint}</span>{" "}
+                            {t("connect.guide.hostInNetworkTab")}
                         </li>
                     </ol>
                     {isChina ? (
-                        <p>
-                            These steps match web.plaud.ai. They haven't been
-                            verified for China accounts, so the cookie name and
-                            how long the token lasts may differ on {webHost}.
-                        </p>
+                        <p>{t("connect.guide.chinaUnverified", { webHost })}</p>
                     ) : (
-                        <p>
-                            This token lasts 24 hours. After that, syncing stops
-                            until you reconnect.
-                        </p>
+                        <p>{t("connect.guide.lasts24h")}</p>
                     )}
                     <p>
-                        Don't copy the Authorization header from a{" "}
-                        <span className="font-mono">/device/list</span> or{" "}
+                        {t("connect.guide.dontCopy")}{" "}
+                        <span className="font-mono">/device/list</span>{" "}
+                        {t("connect.token.or")}{" "}
                         <span className="font-mono">/file/simple/web</span>{" "}
-                        request. That's a workspace token Riffado can't use.{" "}
+                        {t("connect.guide.request")}{" "}
                         <a
                             href={WHY_ISSUE_URL}
                             target="_blank"
                             rel="noopener noreferrer"
                             className={inlineLinkClass}
                         >
-                            Why? #65
+                            {t("connect.guide.why")}
                         </a>
                     </p>
                 </div>
@@ -324,7 +321,9 @@ export function PasteTokenView({
                     disabled={isLoading}
                     className="w-full"
                 >
-                    {isLoading ? "Checking token…" : "Connect with token"}
+                    {isLoading
+                        ? t("connect.token.checking")
+                        : t("connect.token.connect")}
                 </Button>
             </div>
         </form>

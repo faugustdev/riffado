@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import posthog from "posthog-js";
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import {
-    AUTH_ERROR_COPY,
     type AuthClientError,
     mapAuthError,
 } from "@/components/auth/auth-errors";
@@ -15,6 +14,7 @@ import {
     AuthTerms,
     ErrorLink,
 } from "@/components/auth/auth-shell";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldInput } from "@/components/ui/field";
 import { signIn } from "@/lib/auth-client";
@@ -42,6 +42,7 @@ export function LoginForm({
     registrationEnabled = true,
     showTerms = false,
 }: LoginFormProps) {
+    const { t } = useI18n();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [isLoading, setIsLoading] = useState(false);
@@ -57,9 +58,9 @@ export function LoginForm({
                 setErrors({
                     password: (
                         <>
-                            That email and password don't match. Try again or{" "}
+                            {t("connect.login.credentialsMismatch")}{" "}
                             <ErrorLink href="/forgot-password">
-                                reset your password
+                                {t("connect.login.resetYourPassword")}
                             </ErrorLink>
                         </>
                     ),
@@ -67,19 +68,19 @@ export function LoginForm({
                 passwordRef.current?.focus();
                 return;
             case "email-not-verified":
-                setErrors({ email: AUTH_ERROR_COPY.emailNotVerified });
+                setErrors({ email: t("connect.auth.emailNotVerified") });
                 emailRef.current?.focus();
                 return;
             case "invalid-email":
-                setErrors({ email: AUTH_ERROR_COPY.invalidEmail });
+                setErrors({ email: t("connect.auth.invalidEmail") });
                 emailRef.current?.focus();
                 return;
             case "rate-limited":
-                setErrors({ form: AUTH_ERROR_COPY.rateLimited });
+                setErrors({ form: t("connect.auth.rateLimited") });
                 return;
             default:
                 setErrors({
-                    form: error.message || "Couldn't sign in. Try again",
+                    form: error.message || t("connect.login.signInFailed"),
                 });
         }
     };
@@ -87,12 +88,12 @@ export function LoginForm({
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         if (!email.trim()) {
-            setErrors({ email: "Enter your email" });
+            setErrors({ email: t("connect.auth.emailRequired") });
             emailRef.current?.focus();
             return;
         }
         if (!password) {
-            setErrors({ password: "Enter your password" });
+            setErrors({ password: t("connect.auth.passwordRequired") });
             passwordRef.current?.focus();
             return;
         }
@@ -116,7 +117,7 @@ export function LoginForm({
             push("/dashboard");
             refresh();
         } catch {
-            setErrors({ form: AUTH_ERROR_COPY.network });
+            setErrors({ form: t("connect.auth.network") });
         } finally {
             setIsLoading(false);
         }
@@ -124,13 +125,16 @@ export function LoginForm({
 
     return (
         <>
-            <AuthHeading title="Sign in to Riffado" />
+            <AuthHeading title={t("connect.login.title")} />
             <form
                 onSubmit={handleSubmit}
                 noValidate
                 className="flex flex-col gap-4"
             >
-                <Field label="Email" error={errors.email}>
+                <Field
+                    label={t("connect.auth.emailLabel")}
+                    error={errors.email}
+                >
                     <FieldInput
                         ref={emailRef}
                         type="email"
@@ -149,13 +153,13 @@ export function LoginForm({
                 </Field>
 
                 <Field
-                    label="Password"
+                    label={t("connect.auth.passwordLabel")}
                     labelAside={
                         <Link
                             href="/forgot-password"
                             className="rounded-sm text-small text-subtle outline-none hover:text-strong hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
                         >
-                            Forgot password?
+                            {t("connect.login.forgotPassword")}
                         </Link>
                     }
                     error={errors.password}
@@ -185,19 +189,24 @@ export function LoginForm({
                         className="w-full"
                         disabled={isLoading}
                     >
-                        {isLoading ? "Signing in…" : "Sign in"}
+                        {isLoading
+                            ? t("connect.login.signingIn")
+                            : t("connect.auth.signIn")}
                     </Button>
                 </div>
             </form>
 
             <div className="flex flex-col gap-5">
                 {registrationEnabled ? (
-                    <AuthSwitch prompt="New here?" href="/register">
-                        Create an account
+                    <AuthSwitch
+                        prompt={t("connect.login.newHerePrompt")}
+                        href="/register"
+                    >
+                        {t("connect.login.createAccount")}
                     </AuthSwitch>
                 ) : (
                     <p className="text-center text-sm text-muted-foreground">
-                        {AUTH_ERROR_COPY.signUpDisabled}
+                        {t("connect.auth.signUpDisabled")}
                     </p>
                 )}
                 {showTerms ? <AuthTerms /> : null}

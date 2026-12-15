@@ -1,3 +1,6 @@
+import type { MessageKey, UiLocale } from "@/lib/i18n/messages";
+import { translateMessage } from "@/lib/i18n/messages";
+
 export const PLAUD_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
@@ -5,36 +8,71 @@ export const PLAUD_SERVERS = {
     global: {
         label: "Global (api.plaud.ai)",
         description: "Global server — used by most accounts (api.plaud.ai)",
+        labelKey: "connect.servers.global.label",
+        descriptionKey: "connect.servers.global.description",
         apiBase: "https://api.plaud.ai",
     },
     eu: {
         label: "EU – Frankfurt (api-euc1.plaud.ai)",
         description:
             "EU server — used by European accounts (api-euc1.plaud.ai)",
+        labelKey: "connect.servers.eu.label",
+        descriptionKey: "connect.servers.eu.description",
         apiBase: "https://api-euc1.plaud.ai",
     },
     apse1: {
         label: "Asia Pacific – Singapore (api-apse1.plaud.ai)",
         description:
             "Asia Pacific server — used by APAC accounts (api-apse1.plaud.ai)",
+        labelKey: "connect.servers.apse1.label",
+        descriptionKey: "connect.servers.apse1.description",
         apiBase: "https://api-apse1.plaud.ai",
     },
     cn: {
         label: "China Mainland (api.plaud.cn)",
         description:
             "China mainland server — used by accounts registered on web.plaud.cn / app.plaud.cn (api.plaud.cn)",
+        labelKey: "connect.servers.cn.label",
+        descriptionKey: "connect.servers.cn.description",
         apiBase: "https://api.plaud.cn",
     },
     custom: {
         label: "Custom",
         description:
             "Enter a custom Plaud API server URL (e.g. https://api-xxx.plaud.ai)",
+        labelKey: "connect.servers.custom.label",
+        descriptionKey: "connect.servers.custom.description",
         apiBase: "",
     },
-} as const;
+} as const satisfies Record<
+    string,
+    {
+        label: string;
+        description: string;
+        labelKey: MessageKey;
+        descriptionKey: MessageKey;
+        apiBase: string;
+    }
+>;
 
 export type PlaudServerKey = keyof typeof PLAUD_SERVERS;
 export const DEFAULT_SERVER_KEY: PlaudServerKey = "global";
+
+/** A Plaud server's label in the UI locale. */
+export function plaudServerLabel(
+    key: PlaudServerKey,
+    locale: UiLocale = "en",
+): string {
+    return translateMessage(locale, PLAUD_SERVERS[key].labelKey);
+}
+
+/** A Plaud server's description in the UI locale. */
+export function plaudServerDescription(
+    key: PlaudServerKey,
+    locale: UiLocale = "en",
+): string {
+    return translateMessage(locale, PLAUD_SERVERS[key].descriptionKey);
+}
 
 /**
  * HTTPS + Plaud-domain check.

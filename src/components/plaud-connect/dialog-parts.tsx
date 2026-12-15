@@ -2,6 +2,7 @@
 
 import { ChevronLeft } from "lucide-react";
 import type * as React from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
@@ -24,6 +25,7 @@ export function ConnectHeader({
     onBack?: () => void;
     backRef?: React.Ref<HTMLButtonElement>;
 }) {
+    const { t } = useI18n();
     return (
         <div className="flex items-start gap-2 pt-6 pr-14 pl-6">
             {onBack && (
@@ -33,7 +35,7 @@ export function ConnectHeader({
                     variant="ghost"
                     size="icon-compact"
                     onClick={onBack}
-                    aria-label="Back to all ways to connect"
+                    aria-label={t("connect.dialog.back")}
                     className="mt-1 -ml-1.5 shrink-0 text-subtle hover:text-strong"
                 >
                     <ChevronLeft />
@@ -57,6 +59,7 @@ export function ConnectErrorNotice({
     failure: ConnectFailure | null;
     className?: string;
 }) {
+    const { t } = useI18n();
     if (!failure) return null;
     return (
         <FieldError role="alert" className={className}>
@@ -70,7 +73,7 @@ export function ConnectErrorNotice({
                         rel="noopener noreferrer"
                         className={inlineLinkClass}
                     >
-                        Report this
+                        {t("connect.error.report")}
                     </a>
                 </>
             )}
