@@ -3,6 +3,7 @@
 import { Lock, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useI18n } from "@/components/i18n-provider";
 import {
     Checkbox,
     DialogHeading,
@@ -87,6 +88,7 @@ export function WebhookEditorDialog({
     events,
     onSaved,
 }: Props) {
+    const { t } = useI18n();
     const confirm = useConfirm();
     const enabledId = useId();
     const [form, setForm] = useState<WebhookForm>(() =>
@@ -119,10 +121,10 @@ export function WebhookEditorDialog({
         e.preventDefault();
         const found: FormErrors = {};
         if (!form.url.trim()) {
-            found.url = "Enter the address Riffado should post to";
+            found.url = t("api.editor.addressRequired");
         }
         if (form.events.length === 0) {
-            found.events = "Pick at least one event";
+            found.events = t("api.editor.eventsRequired");
         }
         if (found.url || found.events) {
             setErrors(found);
@@ -143,7 +145,7 @@ export function WebhookEditorDialog({
             );
             if (!response.ok) {
                 const body = await parseApiError(response);
-                const message = body.error || "Couldn't save the webhook";
+                const message = body.error || t("api.editor.saveFailed");
                 setErrors({ [webhookErrorField(message)]: message });
                 return;
             }
@@ -155,12 +157,12 @@ export function WebhookEditorDialog({
             if (data.secret) {
                 setCreatedSecret(data.secret);
             } else {
-                toast.success("Webhook saved");
+                toast.success(t("api.editor.saved"));
                 onOpenChange(false);
             }
         } catch {
             setErrors({
-                form: "Couldn't reach Riffado. Check your connection, then try again",
+                form: t("api.common.unreachable"),
             });
         } finally {
             setIsSaving(false);
@@ -171,19 +173,18 @@ export function WebhookEditorDialog({
         if (!editingWebhook) return;
         const label = editingWebhook.description || editingWebhook.url;
         void confirm({
-            title: "Delete this webhook?",
+            title: t("api.webhooks.deleteTitle"),
             description: (
                 <>
-                    Riffado stops posting to{" "}
+                    {t("api.webhooks.deleteBodyBefore")}{" "}
                     <span className="font-medium break-all text-strong">
                         {label}
                     </span>{" "}
-                    right away. To use it again, add it again and copy the new
-                    signing secret into the app that receives it.
+                    {t("api.webhooks.deleteBodyAfter")}
                 </>
             ),
-            confirmLabel: "Delete webhook",
-            pendingLabel: "Deleting…",
+            confirmLabel: t("api.webhooks.deleteConfirm"),
+            pendingLabel: t("api.webhooks.deletePending"),
             destructive: true,
             onConfirm: async () => {
                 const response = await fetch(
@@ -194,11 +195,11 @@ export function WebhookEditorDialog({
                     throw new Error(
                         await getApiErrorMessage(
                             response,
-                            "Couldn't delete the webhook",
+                            t("api.webhooks.couldntDelete"),
                         ),
                     );
                 }
-                toast.success("Webhook deleted");
+                toast.success(t("api.webhooks.deleted"));
                 onOpenChange(false);
                 await onSaved();
             },
@@ -217,22 +218,22 @@ export function WebhookEditorDialog({
                 {createdSecret ? (
                     <div className="flex flex-col gap-5">
                         <DialogHeading
-                            title="Copy the signing secret"
-                            description="Webhook added. Paste this into the app that receives it"
+                            title={t("api.editor.secretTitle")}
+                            description={t("api.editor.secretDescription")}
                         />
                         <SecretOnce
                             value={createdSecret}
-                            copiedMessage="Secret copied"
+                            copiedMessage={t("api.editor.secretCopied")}
                         />
                         <div className="flex flex-col gap-1.5">
                             <p className="text-sm leading-5 font-medium text-strong">
-                                Each request carries a signature made with it
+                                {t("api.editor.signedNote")}
                             </p>
                             <ReadOnlyCode>
                                 X-Riffado-Signature: t=…,v1=…
                             </ReadOnlyCode>
                             <p className="text-small text-muted-foreground">
-                                Lost it? Delete the webhook and add it again.
+                                {t("api.editor.secretLost")}
                             </p>
                         </div>
                         <div className="flex justify-end pt-1">
@@ -242,7 +243,7 @@ export function WebhookEditorDialog({
                                 size="dialog"
                                 onClick={() => onOpenChange(false)}
                             >
-                                Done
+                                {t("api.common.done")}
                             </Button>
                         </div>
                     </div>
@@ -254,13 +255,15 @@ export function WebhookEditorDialog({
                     >
                         <DialogHeading
                             title={
-                                editingWebhook ? "Edit webhook" : "Add webhook"
+                                editingWebhook
+                                    ? t("api.editor.editTitle")
+                                    : t("api.editor.addTitle")
                             }
-                            description="Riffado posts to this address when something you pick happens"
+                            description={t("api.editor.description")}
                         />
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
                             <Field
-                                label="Address"
+                                label={t("api.editor.addressLabel")}
                                 error={errors.url}
                                 className="sm:flex-[1.7]"
                             >
@@ -291,12 +294,18 @@ export function WebhookEditorDialog({
                                 />
                             </Field>
                             <Field
-                                label={<OptionalLabel>Name</OptionalLabel>}
+                                label={
+                                    <OptionalLabel>
+                                        {t("api.editor.nameLabel")}
+                                    </OptionalLabel>
+                                }
                                 className="sm:flex-1"
                             >
                                 <FieldInput
                                     autoComplete="off"
-                                    placeholder="n8n automations"
+                                    placeholder={t(
+                                        "api.editor.namePlaceholder",
+                                    )}
                                     value={form.description}
                                     disabled={isSaving}
                                     onChange={(event) => {
@@ -312,16 +321,21 @@ export function WebhookEditorDialog({
                         </div>
 
                         <fieldset className="flex min-w-0 flex-col gap-1.5">
-                            <legend className="sr-only">Send when</legend>
+                            <legend className="sr-only">
+                                {t("api.editor.sendWhen")}
+                            </legend>
                             <div
                                 aria-hidden="true"
                                 className="flex items-baseline justify-between gap-3"
                             >
                                 <p className="text-sm leading-5 font-medium text-strong">
-                                    Send when
+                                    {t("api.editor.sendWhen")}
                                 </p>
                                 <span className="text-xs leading-4 text-muted-foreground">
-                                    {form.events.length} of {events.length}
+                                    {t("api.editor.eventCount", {
+                                        selected: form.events.length,
+                                        total: events.length,
+                                    })}
                                 </span>
                             </div>
                             <div
@@ -353,7 +367,7 @@ export function WebhookEditorDialog({
                         {editingWebhook && (
                             <div className="flex flex-col gap-1.5">
                                 <p className="text-sm leading-5 font-medium text-strong">
-                                    Signing secret
+                                    {t("api.editor.signingSecret")}
                                 </p>
                                 <div className="squircle flex h-10 items-center gap-2.5 rounded-[var(--radius-inner)] border border-hairline bg-surface px-3 dark:border-night-border dark:bg-night">
                                     <Lock
@@ -365,8 +379,7 @@ export function WebhookEditorDialog({
                                     </span>
                                 </div>
                                 <p className="text-small text-muted-foreground">
-                                    Verifies the X-Riffado-Signature header. It
-                                    was shown once, when you added this webhook.
+                                    {t("api.editor.signingSecretHint")}
                                 </p>
                             </div>
                         )}
@@ -377,11 +390,10 @@ export function WebhookEditorDialog({
                         >
                             <span className="flex min-w-0 flex-1 flex-col gap-px">
                                 <span className="text-ui leading-5 font-medium text-strong">
-                                    Send events
+                                    {t("api.editor.sendEvents")}
                                 </span>
                                 <span className="text-xs leading-4 text-muted-foreground">
-                                    Turn off to pause it without losing the
-                                    setup
+                                    {t("api.editor.sendEventsHint")}
                                 </span>
                             </span>
                             <SettingsSwitch
@@ -419,7 +431,7 @@ export function WebhookEditorDialog({
                                     disabled={isSaving}
                                 >
                                     <Trash2 />
-                                    Delete webhook
+                                    {t("api.webhooks.deleteConfirm")}
                                 </Button>
                             )}
                             <div className="flex gap-2">
@@ -430,7 +442,7 @@ export function WebhookEditorDialog({
                                     onClick={() => onOpenChange(false)}
                                     disabled={isSaving}
                                 >
-                                    Cancel
+                                    {t("api.common.cancel")}
                                 </Button>
                                 <Button
                                     type="submit"
@@ -439,10 +451,10 @@ export function WebhookEditorDialog({
                                     disabled={isSaving}
                                 >
                                     {isSaving
-                                        ? "Saving…"
+                                        ? t("api.editor.saving")
                                         : editingWebhook
-                                          ? "Save changes"
-                                          : "Add webhook"}
+                                          ? t("api.editor.saveChanges")
+                                          : t("api.editor.addTitle")}
                                 </Button>
                             </div>
                         </div>
@@ -464,6 +476,7 @@ function EventRow({
     onCheckedChange: (checked: boolean) => void;
     disabled?: boolean;
 }) {
+    const { locale } = useI18n();
     const id = useId();
     return (
         <label
@@ -478,7 +491,7 @@ function EventRow({
             />
             <span className="flex min-w-0 flex-1 flex-col gap-x-3 sm:flex-row sm:items-center">
                 <span className="min-w-0 flex-1 text-ui leading-5 text-strong">
-                    {webhookEventLabel(event)}
+                    {webhookEventLabel(event, locale)}
                 </span>
                 <span className="font-mono text-xs leading-4 text-muted-foreground">
                     {event}

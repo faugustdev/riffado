@@ -1,8 +1,10 @@
 "use client";
 
 import { format, isToday, isYesterday } from "date-fns";
+import { es as esDateLocale } from "date-fns/locale";
 import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import {
     DialogHeading,
     settingsDialogClass,
@@ -16,9 +18,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { StatusDot } from "@/components/ui/status-dot";
 import { getApiErrorMessage } from "@/lib/api-errors";
+import { translateMessage, type UiLocale } from "@/lib/i18n/messages";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { WebhookDelivery, WebhookEndpoint } from "./webhook-types";
+
+type Translate = ReturnType<typeof useI18n>["t"];
 
 interface Props {
     /** Webhook whose deliveries should be displayed; `null` closes the dialog. */
@@ -26,23 +31,40 @@ interface Props {
     onClose: () => void;
 }
 
-/** "09:41" today, "Yesterday 16:20", then "Mar 3 16:20". */
-export function deliveryTime(value: string): string {
+/** "09:41" today, "Yesterday 16:20", then "Mar 3 16:20", in the UI language. */
+export function deliveryTime(value: string, locale: UiLocale = "en"): string {
     const date = new Date(value);
+    const options = locale === "es" ? { locale: esDateLocale } : {};
     if (isToday(date)) return format(date, "HH:mm");
-    if (isYesterday(date)) return `Yesterday ${format(date, "HH:mm")}`;
-    return format(date, "MMM d HH:mm");
+    if (isYesterday(date)) {
+        return translateMessage(locale, "api.deliveries.yesterdayAt", {
+            time: format(date, "HH:mm"),
+        });
+    }
+    return format(
+        date,
+        locale === "es" ? "d MMM HH:mm" : "MMM d HH:mm",
+        options,
+    );
 }
 
-function detailLine(delivery: WebhookDelivery): string | null {
+function detailLine(
+    delivery: WebhookDelivery,
+    t: Translate,
+    locale: UiLocale,
+): string | null {
     if (delivery.status === "dead") {
         const reason = delivery.lastError
-            ? ` The last one ended with: ${delivery.lastError}`
+            ? t("api.deliveries.lastEndedWith", { error: delivery.lastError })
             : "";
-        return `Gave up after ${triesLabel(delivery.attempts)}.${reason}`;
+        return `${t("api.deliveries.gaveUpAfter", {
+            tries: triesLabel(delivery.attempts, locale),
+        })}${reason}`;
     }
     if (delivery.status === "pending" && delivery.attempts > 0) {
-        return `Next try at ${format(new Date(delivery.nextAttemptAt), "HH:mm")}`;
+        return t("api.deliveries.nextTryAt", {
+            time: format(new Date(delivery.nextAttemptAt), "HH:mm"),
+        });
     }
     return null;
 }
@@ -57,6 +79,7 @@ type LoadState = "loading" | "ready" | "failed";
  * flashes the previous history.
  */
 export function WebhookDeliveriesDialog({ webhook, onClose }: Props) {
+    const { t } = useI18n();
     const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
     const [loadState, setLoadState] = useState<LoadState>("loading");
     const [redelivering, setRedelivering] = useState<string | null>(null);
@@ -69,7 +92,9 @@ export function WebhookDeliveriesDialog({ webhook, onClose }: Props) {
             const response = await fetch(
                 `/api/settings/webhooks/${webhookId}/deliveries`,
             );
-            if (!response.ok) throw new Error("Failed to fetch deliveries");
+            if (!response.ok) {
+                throw new Error(t("api.deliveries.fetchFailed"));
+            }
             const data = (await response.json()) as {
                 deliveries: WebhookDelivery[];
             };
@@ -78,7 +103,7 @@ export function WebhookDeliveriesDialog({ webhook, onClose }: Props) {
         } catch {
             setLoadState("failed");
         }
-    }, [webhookId]);
+    }, [webhookId, t]);
 
     useEffect(() => {
         if (!webhookId) {
@@ -99,14 +124,19 @@ export function WebhookDeliveriesDialog({ webhook, onClose }: Props) {
             );
             if (!response.ok) {
                 throw new Error(
-                    await getApiErrorMessage(response, "Couldn't redeliver"),
+                    await getApiErrorMessage(
+                        response,
+                        t("api.deliveries.redeliverFailed"),
+                    ),
                 );
             }
-            toast.success("Queued to send again");
+            toast.success(t("api.deliveries.redeliverQueued"));
             await refresh();
         } catch (error) {
             toast.error(
-                error instanceof Error ? error.message : "Couldn't redeliver",
+                error instanceof Error
+                    ? error.message
+                    : t("api.deliveries.redeliverFailed"),
             );
         } finally {
             setRedelivering(null);
@@ -124,7 +154,7 @@ export function WebhookDeliveriesDialog({ webhook, onClose }: Props) {
         >
             <DialogContent className={cn(settingsDialogClass, "sm:max-w-180")}>
                 <DialogHeading
-                    title="Deliveries"
+                    title={t("api.deliveries.title")}
                     description={
                         webhook ? (
                             <>
@@ -141,8 +171,7 @@ export function WebhookDeliveriesDialog({ webhook, onClose }: Props) {
 
                 {paused && (
                     <p className="text-small text-subtle">
-                        Paused. Turn on Send events for this webhook to send or
-                        redeliver anything
+                        {t("api.deliveries.pausedNote")}
                     </p>
                 )}
 
@@ -151,7 +180,7 @@ export function WebhookDeliveriesDialog({ webhook, onClose }: Props) {
                 {loadState === "failed" && (
                     <div className="flex flex-col items-start gap-3 border-y border-border py-6">
                         <p className="text-ui text-strong">
-                            Couldn't load the deliveries
+                            {t("api.deliveries.loadFailed")}
                         </p>
                         <Button
                             variant="quiet"
@@ -161,7 +190,7 @@ export function WebhookDeliveriesDialog({ webhook, onClose }: Props) {
                                 void refresh();
                             }}
                         >
-                            Try again
+                            {t("overview.tryAgain")}
                         </Button>
                     </div>
                 )}
@@ -169,10 +198,10 @@ export function WebhookDeliveriesDialog({ webhook, onClose }: Props) {
                 {loadState === "ready" && deliveries.length === 0 && (
                     <div className="flex flex-col gap-1 border-y border-border py-6">
                         <p className="text-ui font-medium text-strong">
-                            No deliveries yet
+                            {t("api.deliveries.emptyTitle")}
                         </p>
                         <p className="text-small text-subtle">
-                            They show up here once something you picked happens
+                            {t("api.deliveries.emptyBody")}
                         </p>
                     </div>
                 )}
@@ -183,11 +212,17 @@ export function WebhookDeliveriesDialog({ webhook, onClose }: Props) {
                             aria-hidden="true"
                             className="flex items-center gap-4 border-b border-border px-2.5 pb-2 text-xs leading-4 font-medium text-muted-foreground max-sm:hidden"
                         >
-                            <span className="w-24 shrink-0">Status</span>
-                            <span className="min-w-0 flex-1">Event</span>
-                            <span className="w-16 shrink-0">Response</span>
+                            <span className="w-24 shrink-0">
+                                {t("api.deliveries.colStatus")}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                                {t("api.deliveries.colEvent")}
+                            </span>
+                            <span className="w-16 shrink-0">
+                                {t("api.deliveries.colResponse")}
+                            </span>
                             <span className="w-28 shrink-0 text-right">
-                                Sent
+                                {t("api.deliveries.colSent")}
                             </span>
                             <span className="w-28 shrink-0" />
                         </div>
@@ -222,8 +257,11 @@ function DeliveryRow({
     pending: boolean;
     onRedeliver: () => void;
 }) {
-    const state = deliveryState(delivery);
-    const detail = detailLine(delivery);
+    const { t, locale } = useI18n();
+    const state = deliveryState(delivery, locale);
+    const tone = state.tone;
+    const label = state.label;
+    const detail = detailLine(delivery, t, locale);
     const needsAttention =
         delivery.status === "dead" ||
         (delivery.status === "pending" && delivery.attempts > 0);
@@ -232,29 +270,31 @@ function DeliveryRow({
         <li className="group flex flex-col gap-1 border-b border-border px-2.5 py-3 transition-colors duration-150 ease-[ease] last:border-b-0 hover:bg-accent/60 dark:hover:bg-night-border/40">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="flex w-24 shrink-0 items-center gap-2">
-                    <StatusDot tone={state.tone} />
+                    <StatusDot tone={tone} />
                     <span className="text-ui leading-5 font-medium text-strong">
-                        {state.label}
+                        {label}
                     </span>
                 </span>
                 <span className="flex min-w-0 flex-1 basis-40 flex-col gap-px">
                     <span className="text-ui leading-5 text-strong">
-                        {webhookEventLabel(delivery.event)}
+                        {webhookEventLabel(delivery.event, locale)}
                     </span>
                     <span className="font-mono text-xs leading-4 text-muted-foreground">
                         {delivery.event}
                     </span>
                 </span>
                 <span className="w-16 shrink-0 font-mono text-small text-foreground max-sm:w-auto">
-                    <span className="sr-only">Response </span>
+                    <span className="sr-only">
+                        {t("api.deliveries.srResponse")}
+                    </span>
                     {delivery.lastResponseStatus ?? "—"}
                 </span>
                 <span className="flex w-28 shrink-0 flex-col items-end gap-px max-sm:w-auto max-sm:flex-row max-sm:gap-2">
                     <span className="text-small text-foreground tabular-nums">
-                        {deliveryTime(delivery.createdAt)}
+                        {deliveryTime(delivery.createdAt, locale)}
                     </span>
                     <span className="text-xs leading-4 text-muted-foreground">
-                        {triesLabel(delivery.attempts)}
+                        {triesLabel(delivery.attempts, locale)}
                     </span>
                 </span>
                 <span className="flex w-28 shrink-0 justify-end max-sm:ml-auto max-sm:w-auto">
@@ -270,7 +310,9 @@ function DeliveryRow({
                             )}
                         >
                             <RotateCcw />
-                            {pending ? "Queuing…" : "Redeliver"}
+                            {pending
+                                ? t("api.deliveries.queuing")
+                                : t("api.deliveries.redeliver")}
                         </Button>
                     )}
                 </span>
@@ -283,10 +325,11 @@ function DeliveryRow({
 }
 
 function DeliveriesSkeleton() {
+    const { t } = useI18n();
     return (
         <output
             aria-busy="true"
-            aria-label="Loading deliveries"
+            aria-label={t("api.deliveries.loadingAria")}
             className="flex flex-col divide-y divide-border border-y border-border"
         >
             {[0, 1, 2].map((i) => (

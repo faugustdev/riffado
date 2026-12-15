@@ -1,8 +1,10 @@
 "use client";
 
 import { addDays, format, startOfDay } from "date-fns";
+import { es as esDateLocale } from "date-fns/locale";
 import { Eye } from "lucide-react";
 import { useId, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import {
     ChoiceChips,
     DialogHeading,
@@ -16,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, FieldInput } from "@/components/ui/field";
 import { parseApiError } from "@/lib/api-errors";
+import type { UiLocale } from "@/lib/i18n/messages";
 
 /** An API key as the settings list shows it (`/api/settings/api-keys`). */
 export type ApiKey = {
@@ -31,14 +34,6 @@ export type ApiKey = {
 };
 
 export type ExpiryChoice = "30d" | "90d" | "1y" | "never" | "date";
-
-const EXPIRY_OPTIONS: readonly { value: ExpiryChoice; label: string }[] = [
-    { value: "30d", label: "30 days" },
-    { value: "90d", label: "90 days" },
-    { value: "1y", label: "1 year" },
-    { value: "never", label: "Never" },
-    { value: "date", label: "Pick a date" },
-];
 
 /**
  * When a key made now stops working, or null for no expiry. Chips count
@@ -68,7 +63,10 @@ export function expiryDate(
     }
 }
 
-function formatLongDate(date: Date): string {
+/** "Jan 15, 2024", or "15 ene 2024" in Spanish. */
+function formatLongDate(date: Date, locale: UiLocale = "en"): string {
+    if (locale === "es")
+        return format(date, "d MMM yyyy", { locale: esDateLocale });
     return format(date, "MMM d, yyyy");
 }
 
@@ -87,6 +85,7 @@ export function ApiKeyDialog({
     /** Receives the new key's list entry (never the secret). */
     onCreated: (apiKey: ApiKey) => void;
 }) {
+    const { t, locale } = useI18n();
     const dateId = useId();
     const [name, setName] = useState("");
     const [choice, setChoice] = useState<ExpiryChoice>("90d");
@@ -101,6 +100,14 @@ export function ApiKeyDialog({
         key: string;
         apiKey: ApiKey;
     } | null>(null);
+
+    const expiryOptions: readonly { value: ExpiryChoice; label: string }[] = [
+        { value: "30d", label: t("api.expiry.days30") },
+        { value: "90d", label: t("api.expiry.days90") },
+        { value: "1y", label: t("api.expiry.year1") },
+        { value: "never", label: t("api.expiry.never") },
+        { value: "date", label: t("api.expiry.pickDate") },
+    ];
 
     const reset = () => {
         setCreated(null);
@@ -118,12 +125,13 @@ export function ApiKeyDialog({
         e.preventDefault();
         const found: typeof errors = {};
         if (!name.trim()) {
-            found.name = "Name it so you know which key to revoke later";
+            found.name = t("api.keyDialog.nameRequired");
         }
         if (choice === "date") {
-            if (expires === undefined) found.date = "Pick the day it stops";
+            if (expires === undefined)
+                found.date = t("api.keyDialog.dateRequired");
             else if (expires && expires <= new Date()) {
-                found.date = "Pick a day after today";
+                found.date = t("api.keyDialog.datePast");
             }
         }
         if (found.name || found.date) {
@@ -149,7 +157,7 @@ export function ApiKeyDialog({
                 else if (field === "expiresAt") setErrors({ date: body.error });
                 else
                     setErrors({
-                        form: body.error || "Couldn't create the key",
+                        form: body.error || t("api.keyDialog.createFailed"),
                     });
                 return;
             }
@@ -158,14 +166,14 @@ export function ApiKeyDialog({
                 apiKey?: ApiKey;
             };
             if (!data.key || !data.apiKey) {
-                setErrors({ form: "Couldn't create the key" });
+                setErrors({ form: t("api.keyDialog.createFailed") });
                 return;
             }
             setCreated({ key: data.key, apiKey: data.apiKey });
             onCreated(data.apiKey);
         } catch {
             setErrors({
-                form: "Couldn't reach Riffado. Check your connection, then try again",
+                form: t("api.common.unreachable"),
             });
         } finally {
             setCreating(false);
@@ -191,19 +199,19 @@ export function ApiKeyDialog({
                         className="flex flex-col gap-5"
                     >
                         <DialogHeading
-                            title="Create an API key"
-                            description="For scripts and apps that read your recordings"
+                            title={t("api.keyDialog.title")}
+                            description={t("api.keyDialog.description")}
                         />
                         <Field
-                            label="Name"
+                            label={t("api.keyDialog.nameLabel")}
                             error={errors.name}
-                            hint="So you know which key to revoke later"
+                            hint={t("api.keyDialog.nameHint")}
                         >
                             <FieldInput
                                 autoFocus
                                 autoComplete="off"
                                 maxLength={120}
-                                placeholder="Weekly digest script"
+                                placeholder={t("api.keyDialog.namePlaceholder")}
                                 value={name}
                                 disabled={creating}
                                 onChange={(e) => {
@@ -218,10 +226,10 @@ export function ApiKeyDialog({
                         </Field>
                         <div className="flex flex-col gap-2">
                             <p className="text-sm leading-5 font-medium text-strong">
-                                Expires
+                                {t("api.keyDialog.expires")}
                             </p>
                             <ChoiceChips
-                                label="Expires"
+                                label={t("api.keyDialog.expires")}
                                 value={choice}
                                 onValueChange={(value) => {
                                     setChoice(value);
@@ -230,13 +238,13 @@ export function ApiKeyDialog({
                                         date: undefined,
                                     }));
                                 }}
-                                options={EXPIRY_OPTIONS}
+                                options={expiryOptions}
                                 aria-describedby={`${dateId}-line`}
                             />
                             {choice === "date" && (
                                 <FieldInput
                                     type="date"
-                                    aria-label="Stops working on"
+                                    aria-label={t("api.keyDialog.stopsOnAria")}
                                     min={tomorrow}
                                     value={picked}
                                     disabled={creating}
@@ -263,17 +271,23 @@ export function ApiKeyDialog({
                                     className="text-small text-muted-foreground"
                                 >
                                     {expires === null
-                                        ? "Works until you revoke it"
+                                        ? t("api.keyDialog.worksUntilRevoke")
                                         : expires
-                                          ? `Stops working on ${formatLongDate(expires)}`
-                                          : "Pick the day it stops working"}
+                                          ? t("api.keyDialog.stopsWorkingOn", {
+                                                date: formatLongDate(
+                                                    expires,
+                                                    locale,
+                                                ),
+                                            })
+                                          : t("api.keyDialog.pickDay")}
                                 </p>
                             )}
                         </div>
-                        <InfoNote title="Read only" icon={Eye}>
-                            It can list your recordings and download their
-                            audio, transcripts and summaries. It can't change or
-                            delete anything.
+                        <InfoNote
+                            title={t("api.keyDialog.readOnly")}
+                            icon={Eye}
+                        >
+                            {t("api.keyDialog.readOnlyBody")}
                         </InfoNote>
                         {errors.form && (
                             <FieldError role="alert">{errors.form}</FieldError>
@@ -286,7 +300,7 @@ export function ApiKeyDialog({
                                 onClick={() => onOpenChange(false)}
                                 disabled={creating}
                             >
-                                Cancel
+                                {t("api.common.cancel")}
                             </Button>
                             <Button
                                 type="submit"
@@ -294,7 +308,9 @@ export function ApiKeyDialog({
                                 size="dialog"
                                 disabled={creating}
                             >
-                                {creating ? "Creating…" : "Create key"}
+                                {creating
+                                    ? t("api.keyDialog.creating")
+                                    : t("api.common.createKey")}
                             </Button>
                         </div>
                     </form>
@@ -313,25 +329,31 @@ function CopyKey({
     apiKey: ApiKey;
     onDone: () => void;
 }) {
+    const { t, locale } = useI18n();
     const until = apiKey.expiresAt
-        ? `Until ${formatLongDate(new Date(apiKey.expiresAt))}`
-        : "No expiry";
+        ? t("api.keyDialog.until", {
+              date: formatLongDate(new Date(apiKey.expiresAt), locale),
+          })
+        : t("api.keyDialog.noExpiry");
     return (
         <div className="flex flex-col gap-5">
             <DialogHeading
-                title="Copy your new key"
-                description={`${apiKey.name} · Read only · ${until}`}
+                title={t("api.keyDialog.copyTitle")}
+                description={`${apiKey.name} · ${t("api.keyDialog.readOnly")} · ${until}`}
             />
-            <SecretOnce value={apiKeyValue} copiedMessage="Key copied" />
+            <SecretOnce
+                value={apiKeyValue}
+                copiedMessage={t("api.keyDialog.copied")}
+            />
             <div className="flex flex-col gap-1.5">
                 <p className="text-sm leading-5 font-medium text-strong">
-                    Send it with each request
+                    {t("api.keyDialog.sendWithRequest")}
                 </p>
                 <ReadOnlyCode>
                     Authorization: Bearer {apiKeyValue.slice(0, 7)}…
                 </ReadOnlyCode>
                 <p className="text-small text-muted-foreground">
-                    Lost it? Revoke this key and create a new one.
+                    {t("api.keyDialog.lostIt")}
                 </p>
             </div>
             <div className="flex justify-end pt-1">
@@ -341,7 +363,7 @@ function CopyKey({
                     size="dialog"
                     onClick={onDone}
                 >
-                    Done
+                    {t("api.common.done")}
                 </Button>
             </div>
         </div>
