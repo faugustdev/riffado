@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
 import { formatBytes } from "@/lib/format-bytes";
 
 /**
@@ -38,6 +39,7 @@ interface BreakdownBarProps {
  * donut (linear extent vs. arc length). Same data, less guesswork.
  */
 export function BreakdownBar({ segments, totalBytes }: BreakdownBarProps) {
+    const { t } = useI18n();
     if (totalBytes <= 0 || segments.length === 0) return null;
 
     const topBytes = segments.reduce((sum, s) => sum + s.bytes, 0);
@@ -53,20 +55,25 @@ export function BreakdownBar({ segments, totalBytes }: BreakdownBarProps) {
         <div className="space-y-2">
             <div className="flex items-baseline justify-between gap-3">
                 <div className="text-row font-semibold text-strong">
-                    Storage breakdown
+                    {t("account.breakdown.title")}
                 </div>
                 <div className="text-small text-subtle tabular-nums">
-                    Top {segments.length} ={" "}
+                    {t("account.breakdown.top", { count: segments.length })}{" "}
                     <span className="font-medium text-strong">
                         {topPct.toFixed(0)}%
                     </span>{" "}
-                    of {formatBytes(totalBytes)}
+                    {t("account.breakdown.of", {
+                        total: formatBytes(totalBytes),
+                    })}
                 </div>
             </div>
             <div
                 className="flex h-3 w-full overflow-hidden rounded-sm bg-muted"
                 role="img"
-                aria-label={`Top ${segments.length} recordings account for ${topPct.toFixed(0)} percent of storage`}
+                aria-label={t("account.breakdown.ariaLabel", {
+                    count: segments.length,
+                    pct: topPct.toFixed(0),
+                })}
             >
                 {segments.map((s, i) => (
                     <div
@@ -80,7 +87,9 @@ export function BreakdownBar({ segments, totalBytes }: BreakdownBarProps) {
                     <div
                         className={`${REST_COLOR} h-full`}
                         style={{ width: `${restWidth}%` }}
-                        title={`Everything else: ${formatBytes(restBytes)}`}
+                        title={t("account.breakdown.everythingElse", {
+                            size: formatBytes(restBytes),
+                        })}
                     />
                 )}
             </div>

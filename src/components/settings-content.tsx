@@ -1,6 +1,7 @@
 "use client";
 
 import type * as React from "react";
+import { useI18n } from "@/components/i18n-provider";
 import type { RecorderDevice } from "@/types/device";
 import type { SettingsPage } from "@/types/settings";
 import { ApiKeysSection } from "./settings/api-keys-section";
@@ -95,6 +96,7 @@ export function SettingsContent({
     canChangeEmail = false,
     onNavigate,
 }: SettingsContentProps) {
+    const { t } = useI18n();
     switch (page) {
         case "plan":
             if (!isHosted) return null;
@@ -120,7 +122,7 @@ export function SettingsContent({
                         {hasPlaudConnection ? null : (
                             <Anchor section="sync">
                                 <p className="mt-3 text-ui text-subtle">
-                                    Sync options appear once Plaud is connected
+                                    {t("account.sync.optionsHidden")}
                                 </p>
                             </Anchor>
                         )}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsSelectTrigger } from "@/components/settings/settings-select";
 import {
@@ -29,6 +30,7 @@ const playbackSpeedOptions = [
 ];
 
 export function PlaybackSection() {
+    const { t } = useI18n();
     const { isLoadingSettings, isSavingSettings, setIsLoadingSettings } =
         useSettings();
     const [defaultPlaybackSpeed, setDefaultPlaybackSpeed] = useState(1.0);
@@ -132,7 +134,7 @@ export function PlaybackSection() {
                         setPlayerScrubber(prev);
                     }
                 }
-                toast.error("Failed to save settings. Changes reverted.");
+                toast.error(t("settings.display.saveError"));
             }
         };
 
@@ -144,24 +146,27 @@ export function PlaybackSection() {
     };
 
     const shortcuts: { keys: string; description: string }[] = [
-        { keys: "Space", description: "Play / pause" },
-        { keys: "←", description: "Skip back 10 seconds" },
-        { keys: "→", description: "Skip forward 10 seconds" },
-        { keys: "↑", description: "Increase volume" },
-        { keys: "↓", description: "Decrease volume" },
+        {
+            keys: t("account.playback.keySpace"),
+            description: t("account.playback.shortcutPlayPause"),
+        },
+        { keys: "←", description: t("account.playback.shortcutBack") },
+        { keys: "→", description: t("account.playback.shortcutForward") },
+        { keys: "↑", description: t("account.playback.shortcutVolumeUp") },
+        { keys: "↓", description: t("account.playback.shortcutVolumeDown") },
     ];
 
     return (
         <SettingsGroup
-            title="Playback"
-            description="Applied to every recording when it opens in the player"
+            title={t("account.playback.title")}
+            description={t("account.playback.desc")}
         >
             {isLoadingSettings ? (
                 <SettingsRowsSkeleton rows={4} />
             ) : (
                 <SettingsRows>
                     <SettingsRow
-                        label="Speed"
+                        label={t("account.playback.speed")}
                         controlId="playback-speed"
                         control={
                             <Select
@@ -198,7 +203,7 @@ export function PlaybackSection() {
                         }
                     />
                     <SettingsRow
-                        label="Volume"
+                        label={t("account.playback.volume")}
                         controlId="default-volume"
                         control={
                             <div className="flex w-56 items-center gap-3 max-sm:w-44">
@@ -225,8 +230,8 @@ export function PlaybackSection() {
                     />
                     <ToggleRow
                         id="auto-play-next"
-                        label="Play the next recording"
-                        description="Starts the next one when the current recording ends"
+                        label={t("account.playback.next")}
+                        description={t("account.playback.nextDesc")}
                         checked={autoPlayNext}
                         onCheckedChange={(checked) => {
                             setAutoPlayNext(checked);
@@ -237,8 +242,8 @@ export function PlaybackSection() {
                         disabled={isSavingSettings}
                     />
                     <SettingsRow
-                        label="Scrubber"
-                        description="The waveform decodes audio in the browser on first listen. The progress bar skips that"
+                        label={t("account.playback.scrubber")}
+                        description={t("account.playback.scrubberDesc")}
                         controlId="player-scrubber"
                         control={
                             <Select
@@ -259,18 +264,18 @@ export function PlaybackSection() {
                                 </SettingsSelectTrigger>
                                 <SelectContent align="end">
                                     <SelectItem value="waveform">
-                                        Waveform
+                                        {t("account.playback.waveform")}
                                     </SelectItem>
                                     <SelectItem value="slider">
-                                        Progress bar
+                                        {t("account.playback.progressBar")}
                                     </SelectItem>
                                 </SelectContent>
                             </Select>
                         }
                     />
                     <SettingsRow
-                        label="Keyboard shortcuts"
-                        description="When the player has focus"
+                        label={t("nav.keyboardShortcuts")}
+                        description={t("account.playback.shortcutsDesc")}
                     >
                         <ul className="grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
                             {shortcuts.map((s) => (

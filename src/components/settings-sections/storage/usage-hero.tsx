@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
 import { DotMeter, DotNumber } from "@/components/settings/dot-meter";
 import { shortBytes, splitBytes } from "@/components/settings/format-usage";
 import { SettingsCard } from "@/components/settings/settings-card";
@@ -36,6 +37,7 @@ export function UsageHero({
     quotaBytes,
     footnote,
 }: UsageHeroProps) {
+    const { t } = useI18n();
     const avgBytes =
         recordingCount > 0 ? Math.round(usedBytes / recordingCount) : 0;
 
@@ -43,12 +45,16 @@ export function UsageHero({
     if (typeof quotaBytes === "number" && quotaBytes > 0) {
         capacity = {
             total: quotaBytes,
-            remainingLabel: `${shortBytes(Math.max(0, quotaBytes - usedBytes))} left`,
+            remainingLabel: t("account.usage.left", {
+                size: shortBytes(Math.max(0, quotaBytes - usedBytes)),
+            }),
         };
     } else if (typeof diskFreeBytes === "number" && diskFreeBytes >= 0) {
         capacity = {
             total: usedBytes + diskFreeBytes,
-            remainingLabel: `${shortBytes(diskFreeBytes)} free on disk`,
+            remainingLabel: t("account.usage.freeOnDisk", {
+                size: shortBytes(diskFreeBytes),
+            }),
         };
     }
 
@@ -57,10 +63,14 @@ export function UsageHero({
     const details = [
         capacity?.remainingLabel,
         totalDurationMs >= 60_000
-            ? `${formatHoursCompact(totalDurationMs)} of audio`
+            ? t("account.usage.ofAudio", {
+                  duration: formatHoursCompact(totalDurationMs),
+              })
             : null,
         avgBytes > 0
-            ? `${shortBytes(avgBytes)} per recording on average`
+            ? t("account.usage.perRecording", {
+                  size: shortBytes(avgBytes),
+              })
             : null,
     ].filter(Boolean);
 
@@ -70,19 +80,28 @@ export function UsageHero({
                 <div className="flex items-baseline gap-2 text-ui text-subtle tabular-nums">
                     <DotNumber size="large">{used.value}</DotNumber>
                     <span>
-                        {used.unit} used
-                        {capacity ? ` of ${shortBytes(capacity.total)}` : ""}
+                        {capacity
+                            ? t("account.usage.usedOf", {
+                                  unit: used.unit,
+                                  total: shortBytes(capacity.total),
+                              })
+                            : t("account.usage.used", { unit: used.unit })}
                     </span>
                 </div>
                 <span className="text-ui text-subtle tabular-nums">
                     {recordingCount.toLocaleString()}{" "}
-                    {recordingCount === 1 ? "recording" : "recordings"}
+                    {recordingCount === 1
+                        ? t("account.usage.recordingOne")
+                        : t("account.usage.recordings")}
                 </span>
             </div>
             {capacity && (
                 <DotMeter
                     fraction={fraction}
-                    label={`${shortBytes(usedBytes)} of ${shortBytes(capacity.total)} used`}
+                    label={t("account.usage.meterLabel", {
+                        used: shortBytes(usedBytes),
+                        total: shortBytes(capacity.total),
+                    })}
                 />
             )}
             {details.length > 0 && (

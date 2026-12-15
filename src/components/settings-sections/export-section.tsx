@@ -2,6 +2,7 @@
 
 import { Download, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsSelectTrigger } from "@/components/settings/settings-select";
 import { SettingsRow, SettingsRows } from "@/components/settings/toggle-row";
@@ -15,13 +16,6 @@ import {
 import { StatusDot } from "@/components/ui/status-dot";
 import { useSettings } from "@/hooks/use-settings";
 import { toast } from "@/lib/toast";
-
-const exportFormatOptions = [
-    { label: "JSON", value: "json", description: "Structured data format" },
-    { label: "TXT", value: "txt", description: "Plain text format" },
-    { label: "SRT", value: "srt", description: "Subtitle format" },
-    { label: "VTT", value: "vtt", description: "WebVTT subtitle format" },
-];
 
 interface ExportJobStatus {
     id: string;
@@ -54,12 +48,36 @@ function formatBytes(bytes: number): string {
 }
 
 export function ExportSection() {
+    const { t } = useI18n();
     const { isLoadingSettings, isSavingSettings, setIsLoadingSettings } =
         useSettings();
     const [defaultExportFormat, setDefaultExportFormat] = useState("json");
     const [isExporting, setIsExporting] = useState(false);
     const [isStartingBackup, setIsStartingBackup] = useState(false);
     const [backupJob, setBackupJob] = useState<ExportJobStatus | null>(null);
+
+    const exportFormatOptions = [
+        {
+            label: "JSON",
+            value: "json",
+            description: t("account.export.formatJson"),
+        },
+        {
+            label: "TXT",
+            value: "txt",
+            description: t("account.export.formatTxt"),
+        },
+        {
+            label: "SRT",
+            value: "srt",
+            description: t("account.export.formatSrt"),
+        },
+        {
+            label: "VTT",
+            value: "vtt",
+            description: t("account.export.formatVtt"),
+        },
+    ];
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -114,9 +132,9 @@ export function ExportSection() {
                     if (!cancelled) {
                         setBackupJob(data.job);
                         if (data.job.status === "completed") {
-                            toast.success("Backup ready to download");
+                            toast.success(t("account.export.backupReadyToast"));
                         } else if (data.job.status === "failed") {
-                            toast.error("Backup failed to build");
+                            toast.error(t("account.export.backupFailedToast"));
                         }
                     }
                 }
@@ -133,7 +151,7 @@ export function ExportSection() {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [backupJob]);
+    }, [backupJob, t]);
 
     const handleExportFormatChange = async (value: string) => {
         const previous = defaultExportFormat;
@@ -150,7 +168,7 @@ export function ExportSection() {
             }
         } catch {
             setDefaultExportFormat(previous);
-            toast.error("Failed to save settings. Changes reverted.");
+            toast.error(t("settings.display.saveError"));
         }
     };
 
@@ -176,9 +194,9 @@ export function ExportSection() {
             document.body.removeChild(a);
             window.URL.revokeObjectURL(url);
 
-            toast.success("Export completed");
+            toast.success(t("account.export.completed"));
         } catch {
-            toast.error("Failed to export recordings");
+            toast.error(t("account.export.failed"));
         } finally {
             setIsExporting(false);
         }
@@ -193,11 +211,11 @@ export function ExportSection() {
             setBackupJob(data.job);
             toast.success(
                 ACTIVE_STATUSES.has(data.job.status)
-                    ? "Backup started -- this can take a few minutes for large libraries"
-                    : "Backup ready to download",
+                    ? t("account.export.backupStarted")
+                    : t("account.export.backupReadyToast"),
             );
         } catch {
-            toast.error("Failed to start backup");
+            toast.error(t("account.export.backupStartFailed"));
         } finally {
             setIsStartingBackup(false);
         }
@@ -210,13 +228,13 @@ export function ExportSection() {
     return (
         <div className="flex flex-col gap-11">
             <SettingsGroup
-                title="Download"
-                description="Transcripts and summaries right away, or everything including the original audio"
+                title={t("account.export.title")}
+                description={t("account.export.desc")}
             >
                 <SettingsRows>
                     <SettingsRow
-                        label="Format for text exports"
-                        description="Used by Export text"
+                        label={t("account.export.formatLabel")}
+                        description={t("account.export.formatDesc")}
                         controlId="export-format"
                         control={
                             <Select
@@ -254,8 +272,8 @@ export function ExportSection() {
                         }
                     />
                     <SettingsRow
-                        label="Export text"
-                        description="Downloads every transcript and summary now"
+                        label={t("account.export.textLabel")}
+                        description={t("account.export.textDesc")}
                         control={
                             <Button
                                 onClick={handleExport}
@@ -268,13 +286,15 @@ export function ExportSection() {
                                 ) : (
                                     <Download />
                                 )}
-                                {isExporting ? "Exporting…" : "Export text"}
+                                {isExporting
+                                    ? t("account.export.exporting")
+                                    : t("account.export.textLabel")}
                             </Button>
                         }
                     />
                     <SettingsRow
-                        label="Full backup"
-                        description="A zip with your audio, transcripts and summaries. Large libraries take a few minutes to build in the background, and you'll get an email when it's ready. A backup stays available for 7 days; a newer backup with all your audio replaces the previous one"
+                        label={t("account.export.backupLabel")}
+                        description={t("account.export.backupDesc")}
                         control={
                             <Button
                                 onClick={handleStartBackup}
@@ -288,8 +308,8 @@ export function ExportSection() {
                                     <Download />
                                 )}
                                 {backupBusy
-                                    ? "Building archive…"
-                                    : "Create full backup"}
+                                    ? t("account.export.backupBuilding")
+                                    : t("account.export.backupCreate")}
                             </Button>
                         }
                     >
@@ -299,10 +319,22 @@ export function ExportSection() {
                                     <>
                                         <span className="flex items-center gap-2 text-strong">
                                             <StatusDot tone="ready" />
-                                            Backup ready
+                                            {t("account.export.backupReady")}
                                             {backupJob.recordingCount !==
                                                 null &&
-                                                `, ${backupJob.recordingCount} recording${backupJob.recordingCount === 1 ? "" : "s"}`}
+                                                (backupJob.recordingCount === 1
+                                                    ? t(
+                                                          "account.export.backupCountOne",
+                                                          {
+                                                              count: backupJob.recordingCount,
+                                                          },
+                                                      )
+                                                    : t(
+                                                          "account.export.backupCount",
+                                                          {
+                                                              count: backupJob.recordingCount,
+                                                          },
+                                                      ))}
                                             {backupJob.fileSize !== null &&
                                                 ` (${formatBytes(backupJob.fileSize)})`}
                                         </span>
@@ -315,7 +347,7 @@ export function ExportSection() {
                                                 href={`/api/backup/${backupJob.id}/download`}
                                             >
                                                 <Download />
-                                                Download
+                                                {t("account.export.download")}
                                             </a>
                                         </Button>
                                     </>
@@ -323,9 +355,11 @@ export function ExportSection() {
                                 {ACTIVE_STATUSES.has(backupJob.status) && (
                                     <span className="flex items-center gap-2 text-subtle">
                                         <StatusDot tone="working" />
-                                        Building your archive
+                                        {t(
+                                            "account.export.buildingYourArchive",
+                                        )}
                                         {backupJob.status === "pending"
-                                            ? " (queued)"
+                                            ? t("account.export.queued")
                                             : ""}
                                         …
                                     </span>
@@ -333,15 +367,13 @@ export function ExportSection() {
                                 {backupJob.status === "failed" && (
                                     <span className="flex items-center gap-2 text-strong">
                                         <StatusDot tone="attention" />
-                                        Backup failed to build. Try again, or
-                                        contact support if it keeps failing.
+                                        {t("account.export.backupFailedStatus")}
                                     </span>
                                 )}
                                 {backupJob.status === "expired" && (
                                     <span className="flex items-center gap-2 text-subtle">
                                         <StatusDot tone="idle" />
-                                        That backup has expired. Create a new
-                                        one to download it again.
+                                        {t("account.export.backupExpired")}
                                     </span>
                                 )}
                             </div>

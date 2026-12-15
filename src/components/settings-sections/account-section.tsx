@@ -4,6 +4,7 @@ import { ArrowRight, LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type * as React from "react";
 import { useId, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { rowInputClass } from "@/components/settings/form-controls";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsSwitch } from "@/components/settings/settings-switch";
@@ -11,6 +12,7 @@ import { SettingsRow, SettingsRows } from "@/components/settings/toggle-row";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldInput } from "@/components/ui/field";
 import { authClient } from "@/lib/auth-client";
+import { translateMessage, type UiLocale } from "@/lib/i18n/messages";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { SettingsPage } from "@/types/settings";
@@ -30,18 +32,32 @@ interface AuthClientError {
     status?: number;
 }
 
-function errorMessage(error: AuthClientError, fallback: string): string {
+type Translate = ReturnType<typeof useI18n>["t"];
+
+function errorMessage(
+    error: AuthClientError,
+    fallback: string,
+    t: Translate,
+): string {
     if (error.status === 429) {
-        return "Too many tries. Wait a minute, then try again";
+        return t("account.common.rateLimited");
     }
     return error.message || fallback;
 }
 
 /** Client-side check before asking the server, worded for the field. */
-export function newPasswordError(value: string): string | null {
-    if (value.length === 0) return "Enter a new password";
+export function newPasswordError(
+    value: string,
+    locale: UiLocale = "en",
+): string | null {
+    if (value.length === 0) {
+        return translateMessage(locale, "account.password.newMissing");
+    }
     if (value.length < MIN_PASSWORD_LENGTH) {
-        return `Use at least ${MIN_PASSWORD_LENGTH} characters. This one has ${value.length}`;
+        return translateMessage(locale, "account.password.tooShort", {
+            min: MIN_PASSWORD_LENGTH,
+            count: value.length,
+        });
     }
     return null;
 }
@@ -69,9 +85,10 @@ export function AccountSection({
     /** Opens another settings page (Delete account lives in Plan & usage). */
     onNavigate?: (page: SettingsPage) => void;
 }) {
+    const { t } = useI18n();
     return (
         <>
-            <SettingsGroup title="Profile">
+            <SettingsGroup title={t("account.profile.title")}>
                 <SettingsRows>
                     <NameRow initialName={account.name} />
                     <EmailRow
@@ -81,7 +98,7 @@ export function AccountSection({
                 </SettingsRows>
             </SettingsGroup>
 
-            <SettingsGroup title="Password and devices">
+            <SettingsGroup title={t("account.password.group")}>
                 <SettingsRows>
                     <PasswordRow />
                     <OtherDevicesRow />
@@ -89,11 +106,11 @@ export function AccountSection({
             </SettingsGroup>
 
             {isHosted && (
-                <SettingsGroup title="Delete account">
+                <SettingsGroup title={t("account.delete.group")}>
                     <SettingsRows>
                         <SettingsRow
-                            label="Delete your account and data"
-                            description="Lives in Plan & usage, next to your subscription, so you can see what ends with it"
+                            label={t("account.delete.label")}
+                            description={t("account.delete.desc")}
                             control={
                                 <Button
                                     variant="quiet"
@@ -101,7 +118,7 @@ export function AccountSection({
                                     onClick={() => onNavigate?.("plan")}
                                 >
                                     <ArrowRight />
-                                    Open Plan &amp; usage
+                                    {t("account.delete.open")}
                                 </Button>
                             }
                         />
@@ -113,6 +130,7 @@ export function AccountSection({
 }
 
 function NameRow({ initialName }: { initialName: string }) {
+    const { t } = useI18n();
     const router = useRouter();
     const inputId = useId();
     const [saved, setSaved] = useState(initialName);
@@ -128,7 +146,7 @@ function NameRow({ initialName }: { initialName: string }) {
             return;
         }
         if (!next) {
-            setError("Enter a name. It's shown in the account menu");
+            setError(t("account.name.empty"));
             return;
         }
         setSaving(true);
@@ -138,20 +156,20 @@ function NameRow({ initialName }: { initialName: string }) {
         });
         setSaving(false);
         if (authError) {
-            setError(errorMessage(authError, "Couldn't save your name"));
+            setError(errorMessage(authError, t("account.name.saveFailed"), t));
             return;
         }
         setSaved(next);
         setName(next);
-        toast.success("Name saved");
+        toast.success(t("account.name.saved"));
         router.refresh();
     };
 
     const messageId = `${inputId}-message`;
     return (
         <SettingsRow
-            label="Name"
-            description="Shown in the account menu"
+            label={t("account.name.label")}
+            description={t("account.name.desc")}
             controlId={inputId}
             control={
                 <FieldInput
@@ -185,6 +203,7 @@ function NameRow({ initialName }: { initialName: string }) {
 }
 
 function EmailRow({ email, canChange }: { email: string; canChange: boolean }) {
+    const { t } = useI18n();
     const [editing, setEditing] = useState(false);
     const [newEmail, setNewEmail] = useState("");
     const [error, setError] = useState<string | null>(null);
@@ -201,11 +220,11 @@ function EmailRow({ email, canChange }: { email: string; canChange: boolean }) {
         e.preventDefault();
         const next = newEmail.trim().toLowerCase();
         if (!EMAIL_PATTERN.test(next)) {
-            setError("Enter an email address like name@example.com");
+            setError(t("account.email.invalid"));
             return;
         }
         if (next === email.toLowerCase()) {
-            setError("That's the email you already sign in with");
+            setError(t("account.email.same"));
             return;
         }
         setSending(true);
@@ -219,21 +238,23 @@ function EmailRow({ email, canChange }: { email: string; canChange: boolean }) {
         });
         setSending(false);
         if (authError) {
-            setError(errorMessage(authError, "Couldn't start the change"));
+            setError(
+                errorMessage(authError, t("account.email.startFailed"), t),
+            );
             return;
         }
         setPending(next);
         close();
-        toast.success(`Check ${email} to approve the change`);
+        toast.success(t("account.email.checkToApprove", { email }));
     };
 
     return (
         <SettingsRow
-            label="Email"
+            label={t("account.email.label")}
             description={
                 canChange
-                    ? "You sign in with it. A change needs a confirmation from both addresses"
-                    : "You sign in with it"
+                    ? t("account.email.descCanChange")
+                    : t("account.email.desc")
             }
             control={
                 <>
@@ -246,7 +267,7 @@ function EmailRow({ email, canChange }: { email: string; canChange: boolean }) {
                             size="compact"
                             onClick={() => setEditing(true)}
                         >
-                            Change
+                            {t("account.email.change")}
                         </Button>
                     )}
                 </>
@@ -254,8 +275,7 @@ function EmailRow({ email, canChange }: { email: string; canChange: boolean }) {
         >
             {pending && !editing && (
                 <p className="text-small text-muted-foreground">
-                    Approve the change from {email}, then confirm it from{" "}
-                    {pending}. Until then you sign in with {email}
+                    {t("account.email.pending", { email, pending })}
                 </p>
             )}
             {editing && (
@@ -265,9 +285,9 @@ function EmailRow({ email, canChange }: { email: string; canChange: boolean }) {
                     className="squircle flex flex-col gap-4 rounded-[var(--radius-item)] bg-background p-4 dark:bg-night-deep/40"
                 >
                     <Field
-                        label="New email"
+                        label={t("account.email.newLabel")}
                         error={error}
-                        hint={`We email ${email} to approve the change, then the new address to confirm it`}
+                        hint={t("account.email.hint", { email })}
                         className="max-w-80"
                     >
                         <FieldInput
@@ -291,7 +311,7 @@ function EmailRow({ email, canChange }: { email: string; canChange: boolean }) {
                             onClick={close}
                             disabled={sending}
                         >
-                            Cancel
+                            {t("account.common.cancel")}
                         </Button>
                         <Button
                             type="submit"
@@ -299,7 +319,9 @@ function EmailRow({ email, canChange }: { email: string; canChange: boolean }) {
                             size="compact"
                             disabled={sending}
                         >
-                            {sending ? "Sending…" : "Send confirmation"}
+                            {sending
+                                ? t("account.common.sending")
+                                : t("account.email.send")}
                         </Button>
                     </div>
                 </form>
@@ -309,6 +331,7 @@ function EmailRow({ email, canChange }: { email: string; canChange: boolean }) {
 }
 
 function PasswordRow() {
+    const { t, locale } = useI18n();
     const switchId = useId();
     const [open, setOpen] = useState(false);
     const [current, setCurrent] = useState("");
@@ -332,8 +355,8 @@ function PasswordRow() {
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
         const found = {
-            current: current ? undefined : "Enter your current password",
-            next: newPasswordError(next) ?? undefined,
+            current: current ? undefined : t("account.password.currentMissing"),
+            next: newPasswordError(next, locale) ?? undefined,
         };
         if (found.current || found.next) {
             setErrors(found);
@@ -349,17 +372,25 @@ function PasswordRow() {
         setSaving(false);
         if (error) {
             if (error.code === "INVALID_PASSWORD") {
-                setErrors({ current: "That isn't your current password" });
+                setErrors({ current: t("account.password.wrongCurrent") });
             } else if (
                 error.code === "PASSWORD_TOO_SHORT" ||
                 error.code === "PASSWORD_TOO_LONG"
             ) {
                 setErrors({
-                    next: errorMessage(error, "Choose a different password"),
+                    next: errorMessage(
+                        error,
+                        t("account.password.chooseOther"),
+                        t,
+                    ),
                 });
             } else {
                 setErrors({
-                    form: errorMessage(error, "Couldn't change your password"),
+                    form: errorMessage(
+                        error,
+                        t("account.password.changeFailed"),
+                        t,
+                    ),
                 });
             }
             return;
@@ -367,15 +398,15 @@ function PasswordRow() {
         close();
         toast.success(
             signOutOthers
-                ? "Password changed. Other devices are signed out"
-                : "Password changed",
+                ? t("account.password.changedSignedOut")
+                : t("account.password.changed"),
         );
     };
 
     return (
         <SettingsRow
-            label="Password"
-            description="Change it here, or reset it from the sign-in page if you've forgotten it"
+            label={t("account.password.label")}
+            description={t("account.password.desc")}
             control={
                 open ? null : (
                     <Button
@@ -383,7 +414,7 @@ function PasswordRow() {
                         size="compact"
                         onClick={() => setOpen(true)}
                     >
-                        Change password
+                        {t("account.password.change")}
                     </Button>
                 )
             }
@@ -395,7 +426,10 @@ function PasswordRow() {
                     className="squircle flex flex-col gap-4 rounded-[var(--radius-item)] bg-background p-4 dark:bg-night-deep/40"
                 >
                     <div className="grid items-start gap-4 sm:grid-cols-2 lg:pr-24">
-                        <Field label="Current password" error={errors.current}>
+                        <Field
+                            label={t("account.password.current")}
+                            error={errors.current}
+                        >
                             <FieldInput
                                 type="password"
                                 className={rowInputClass}
@@ -412,12 +446,17 @@ function PasswordRow() {
                                 }}
                             />
                         </Field>
-                        <Field label="New password" error={errors.next}>
+                        <Field
+                            label={t("account.password.new")}
+                            error={errors.next}
+                        >
                             <FieldInput
                                 type="password"
                                 className={rowInputClass}
                                 autoComplete="new-password"
-                                placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
+                                placeholder={t("account.password.placeholder", {
+                                    min: MIN_PASSWORD_LENGTH,
+                                })}
                                 value={next}
                                 disabled={saving}
                                 onChange={(e) => {
@@ -440,7 +479,7 @@ function PasswordRow() {
                             onCheckedChange={setSignOutOthers}
                             disabled={saving}
                         />
-                        Sign out of other devices
+                        {t("account.password.signOutOthers")}
                     </label>
                     {errors.form && (
                         <FieldError role="alert">{errors.form}</FieldError>
@@ -453,7 +492,7 @@ function PasswordRow() {
                             onClick={close}
                             disabled={saving}
                         >
-                            Cancel
+                            {t("account.common.cancel")}
                         </Button>
                         <Button
                             type="submit"
@@ -461,7 +500,9 @@ function PasswordRow() {
                             size="compact"
                             disabled={saving}
                         >
-                            {saving ? "Saving…" : "Save password"}
+                            {saving
+                                ? t("recorder.saving")
+                                : t("account.password.save")}
                         </Button>
                     </div>
                 </form>
@@ -471,6 +512,7 @@ function PasswordRow() {
 }
 
 function OtherDevicesRow() {
+    const { t } = useI18n();
     const [pending, setPending] = useState(false);
     const signOutOthers = async () => {
         setPending(true);
@@ -478,16 +520,16 @@ function OtherDevicesRow() {
         setPending(false);
         if (error) {
             toast.error(
-                errorMessage(error, "Couldn't sign out the other devices"),
+                errorMessage(error, t("account.devices.signOutFailed"), t),
             );
             return;
         }
-        toast.success("Signed out of every other device");
+        toast.success(t("account.devices.signedOut"));
     };
     return (
         <SettingsRow
-            label="Other devices"
-            description="Signs out every browser except this one"
+            label={t("account.devices.label")}
+            description={t("account.devices.desc")}
             control={
                 <Button
                     variant="quiet"
@@ -496,7 +538,9 @@ function OtherDevicesRow() {
                     disabled={pending}
                 >
                     <LogOut />
-                    {pending ? "Signing out…" : "Sign out other devices"}
+                    {pending
+                        ? t("account.devices.signingOut")
+                        : t("account.devices.signOut")}
                 </Button>
             }
         />
