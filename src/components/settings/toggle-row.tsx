@@ -1,6 +1,7 @@
 "use client";
 
 import type * as React from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { SettingsSwitch } from "@/components/settings/settings-switch";
 import { cn } from "@/lib/utils";
 
@@ -192,11 +193,12 @@ export function DetailRow({
 
 /** Placeholder rows at the size of the loaded list, so nothing jumps. */
 export function SettingsRowsSkeleton({ rows }: { rows: number }) {
+    const { t } = useI18n();
     return (
         <output
             className="flex flex-col divide-y divide-hairline border-y border-hairline"
             aria-busy="true"
-            aria-label="Loading"
+            aria-label={t("providers.controls.loading")}
         >
             {Array.from({ length: rows }, (_, i) => (
                 <div

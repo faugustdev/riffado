@@ -17,6 +17,7 @@
  */
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import {
     dialogInputClass,
     monoInputClass,
@@ -48,7 +49,7 @@ interface Props {
     disabled?: boolean;
     /** An error from saving that belongs to the model. */
     error?: string | null;
-    /** Override the field label (defaults to "Model"). */
+    /** Override the field label (defaults to a translated "Model"). */
     label?: string;
 }
 
@@ -60,8 +61,9 @@ export function TranscriptionModelPicker({
     onChange,
     disabled,
     error,
-    label = "Model",
+    label,
 }: Props) {
+    const { t } = useI18n();
     const fieldId = useId();
     // Live fetch for `fetchAudioModels: true` presets.
     const [audioModels, setAudioModels] = useState<ModelOption[]>([]);
@@ -106,7 +108,7 @@ export function TranscriptionModelPicker({
                     setAudioModelsError(
                         await getApiErrorMessage(
                             res,
-                            "Couldn't load the models. Check the key, then try again",
+                            t("providers.model.loadFailed"),
                         ),
                     );
                     return;
@@ -119,7 +121,9 @@ export function TranscriptionModelPicker({
             } catch {
                 if (reqId !== requestId.current) return;
                 setAudioModelsError(
-                    `Couldn't reach ${providerName || "the provider"}. Check your connection, then try again`,
+                    t("providers.model.reachFailed", {
+                        name: providerName || t("providers.model.theProvider"),
+                    }),
                 );
             } finally {
                 if (reqId === requestId.current) {
@@ -128,7 +132,7 @@ export function TranscriptionModelPicker({
             }
         }, 400);
         return () => clearTimeout(timer);
-    }, [shouldFetch, providerName, apiKey, baseUrl]);
+    }, [shouldFetch, providerName, apiKey, baseUrl, t]);
 
     // Resolve which option list (if any) we should render.
     const options: ModelOption[] = preset?.fetchAudioModels
@@ -178,19 +182,23 @@ export function TranscriptionModelPicker({
     let hint: string | undefined;
     if (preset?.fetchAudioModels) {
         if (audioModelsLoading) {
-            hint = "Loading the models that take audio…";
+            hint = t("providers.model.loading");
         } else if (hasOptions) {
-            hint =
-                "Only models that take audio are listed. They transcribe mp3 and wav recordings";
+            hint = t("providers.model.listedHint");
         } else {
-            hint = "Paste your key to see the models that take audio";
+            hint = t("providers.model.pasteKeyHint");
         }
     }
 
     const fieldError = error || audioModelsError || undefined;
 
     return (
-        <Field label={label} id={fieldId} error={fieldError} hint={hint}>
+        <Field
+            label={label ?? t("providers.form.model")}
+            id={fieldId}
+            error={fieldError}
+            hint={hint}
+        >
             {hasOptions && !useCustom ? (
                 <Select
                     value={value || undefined}
@@ -207,7 +215,7 @@ export function TranscriptionModelPicker({
                         aria-invalid={fieldError ? true : undefined}
                         className="h-10 w-full rounded-[var(--radius-inner)] border-input font-mono text-small font-normal data-[size=default]:h-10"
                     >
-                        <SelectValue placeholder="Pick a model" />
+                        <SelectValue placeholder={t("providers.model.pick")} />
                     </SettingsSelectTrigger>
                     <SelectContent>
                         {options.map((m) => (
@@ -216,7 +224,7 @@ export function TranscriptionModelPicker({
                             </SelectItem>
                         ))}
                         <SelectItem value={CUSTOM_SENTINEL}>
-                            Type a model name…
+                            {t("providers.form.typeModelName")}
                         </SelectItem>
                     </SelectContent>
                 </Select>
@@ -244,7 +252,7 @@ export function TranscriptionModelPicker({
                                 onChange(options[0]?.id ?? "");
                             }}
                         >
-                            Pick from the list instead
+                            {t("providers.form.pickFromList")}
                         </button>
                     )}
                 </div>

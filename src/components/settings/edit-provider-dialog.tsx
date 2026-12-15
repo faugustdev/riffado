@@ -3,6 +3,7 @@
 import { Lock, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useI18n } from "@/components/i18n-provider";
 import {
     DialogHeading,
     dialogInputClass,
@@ -70,15 +71,21 @@ interface FormErrors {
     form?: string;
 }
 
-function roleLine(provider: EditableProvider, providers: Provider[]): string {
+type Translate = ReturnType<typeof useI18n>["t"];
+
+function roleLine(
+    provider: EditableProvider,
+    providers: Provider[],
+    t: Translate,
+): string {
     const transcribes = provider.isDefaultTranscription;
     const summarizes = summariesProviderId(providers) === provider.id;
     if (transcribes && summarizes) {
-        return "Your provider for transcription and summaries";
+        return t("providers.edit.roleBoth");
     }
-    if (transcribes) return "Your provider for transcription";
-    if (summarizes) return "Your provider for summaries and titles";
-    return "Saved, not your default for anything";
+    if (transcribes) return t("providers.edit.roleTranscription");
+    if (summarizes) return t("providers.edit.roleSummaries");
+    return t("providers.edit.roleNone");
 }
 
 /**
@@ -95,6 +102,7 @@ export function EditProviderDialog({
     isHosted = false,
     providers = [],
 }: EditProviderDialogProps) {
+    const { t, locale } = useI18n();
     const confirm = useConfirm();
     const [replacingKey, setReplacingKey] = useState(false);
     const [apiKey, setApiKey] = useState("");
@@ -145,7 +153,7 @@ export function EditProviderDialog({
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (replacingKey && !apiKey.trim()) {
-            setErrors({ apiKey: "Paste the new key, or keep the saved one" });
+            setErrors({ apiKey: t("providers.edit.newKeyRequired") });
             return;
         }
         setSaving(true);
@@ -183,17 +191,17 @@ export function EditProviderDialog({
                     setErrors({ transcriptionStyle: body.error });
                 } else {
                     setErrors({
-                        form: body.error || "Couldn't save the changes",
+                        form: body.error || t("providers.edit.couldNotSave"),
                     });
                 }
                 return;
             }
-            toast.success("Changes saved");
+            toast.success(t("providers.edit.saved"));
             onSuccess();
             onOpenChange(false);
         } catch {
             setErrors({
-                form: "Couldn't reach Riffado. Check your connection, then try again",
+                form: t("providers.form.unreachable"),
             });
         } finally {
             setSaving(false);
@@ -202,19 +210,20 @@ export function EditProviderDialog({
 
     const remove = () => {
         void confirm({
-            title: `Delete ${name}?`,
+            title: t("providers.edit.deleteTitle", { name }),
             description: (
                 <>
-                    <span className="font-medium text-strong">{name}</span> and
-                    its saved key are removed from Riffado.{" "}
+                    <span className="font-medium text-strong">{name}</span>{" "}
+                    {t("providers.edit.deleteBody")}{" "}
                     {providerRemovalCopy(
                         { ...provider, createdAt: new Date(0) },
                         known,
+                        locale,
                     )}
                 </>
             ),
-            confirmLabel: "Delete provider",
-            pendingLabel: "Deleting…",
+            confirmLabel: t("providers.edit.deleteConfirm"),
+            pendingLabel: t("recording.delete.deleting"),
             destructive: true,
             onConfirm: async () => {
                 const response = await fetch(
@@ -225,11 +234,11 @@ export function EditProviderDialog({
                     throw new Error(
                         await getApiErrorMessage(
                             response,
-                            `Couldn't delete ${name}`,
+                            t("providers.edit.deleteFailed", { name }),
                         ),
                     );
                 }
-                toast.success(`${name} deleted`);
+                toast.success(t("providers.edit.deleted", { name }));
                 onOpenChange(false);
                 onSuccess();
             },
@@ -246,23 +255,22 @@ export function EditProviderDialog({
                 >
                     <DialogHeading
                         title={name}
-                        description={roleLine(provider, known)}
+                        description={roleLine(provider, known, t)}
                     />
 
                     {legacyLocal && (
-                        <InfoNote title="The hosted app can't reach it">
-                            {name} runs on your own machine. Delete it and add a
-                            service with a public address, or self-host Riffado
+                        <InfoNote title={t("providers.edit.hostedLocalTitle")}>
+                            {t("providers.edit.hostedLocalBody", { name })}
                         </InfoNote>
                     )}
 
                     <Field
-                        label="API key"
+                        label={t("providers.form.apiKey")}
                         error={errors.apiKey}
                         hint={
                             replacingKey
                                 ? undefined
-                                : "Riffado never shows a saved key. Replace it if you made a new one"
+                                : t("providers.edit.keyHint")
                         }
                     >
                         {replacingKey ? (
@@ -274,7 +282,7 @@ export function EditProviderDialog({
                                     autoFocus
                                     placeholder={
                                         findPreset(name)?.placeholder ??
-                                        "Your new key"
+                                        t("providers.edit.newKeyPlaceholder")
                                     }
                                     value={apiKey}
                                     disabled={saving}
@@ -296,7 +304,7 @@ export function EditProviderDialog({
                                         }));
                                     }}
                                 >
-                                    Keep the saved key
+                                    {t("providers.edit.keepSavedKey")}
                                 </button>
                             </div>
                         ) : (
@@ -306,7 +314,7 @@ export function EditProviderDialog({
                                     className="size-3.5 shrink-0 text-muted-foreground"
                                 />
                                 <span className="min-w-0 flex-1 text-ui text-subtle">
-                                    Saved key, hidden
+                                    {t("providers.edit.savedKeyHidden")}
                                 </span>
                                 <Button
                                     type="button"
@@ -315,7 +323,7 @@ export function EditProviderDialog({
                                     onClick={() => setReplacingKey(true)}
                                     disabled={saving}
                                 >
-                                    Replace
+                                    {t("providers.edit.replace")}
                                 </Button>
                             </div>
                         )}
@@ -353,8 +361,8 @@ export function EditProviderDialog({
                         disabled={saving}
                         label={
                             supportsEnhancement(name)
-                                ? "Transcription model"
-                                : "Model"
+                                ? t("providers.add.transcriptionModel")
+                                : t("providers.form.model")
                         }
                     />
 
@@ -398,7 +406,7 @@ export function EditProviderDialog({
                             disabled={saving}
                         >
                             <Trash2 />
-                            Delete provider
+                            {t("providers.edit.deleteConfirm")}
                         </Button>
                         <div className="flex gap-2">
                             <Button
@@ -408,7 +416,7 @@ export function EditProviderDialog({
                                 onClick={() => onOpenChange(false)}
                                 disabled={saving}
                             >
-                                Cancel
+                                {t("providers.form.cancel")}
                             </Button>
                             <Button
                                 type="submit"
@@ -416,7 +424,9 @@ export function EditProviderDialog({
                                 size="dialog"
                                 disabled={saving}
                             >
-                                {saving ? "Saving…" : "Save changes"}
+                                {saving
+                                    ? t("providers.edit.saving")
+                                    : t("providers.edit.saveChanges")}
                             </Button>
                         </div>
                     </div>
