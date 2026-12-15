@@ -1,6 +1,7 @@
 "use client";
 
 import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 
 export interface PromptListItem {
@@ -36,6 +37,7 @@ export function PromptList({
     onEdit?: (id: string) => void;
     onDelete?: (id: string) => void;
 }) {
+    const { t } = useI18n();
     return (
         <div className="flex flex-col gap-2 pt-4">
             <div className="flex min-h-8 items-center justify-between gap-4">
@@ -66,7 +68,9 @@ export function PromptList({
                                     {item.active && (
                                         <span className="font-normal text-subtle">
                                             {" "}
-                                            · In use
+                                            {t(
+                                                "transcription.promptList.inUse",
+                                            )}
                                         </span>
                                     )}
                                 </span>
@@ -82,14 +86,17 @@ export function PromptList({
                                     size="compact"
                                     onClick={() => onView(item.id)}
                                 >
-                                    View
+                                    {t("transcription.promptList.view")}
                                 </Button>
                                 {onEdit && (
                                     <Button
                                         variant="ghost"
                                         size="icon-compact"
                                         onClick={() => onEdit(item.id)}
-                                        aria-label={`Edit ${item.name}`}
+                                        aria-label={t(
+                                            "transcription.promptList.editAria",
+                                            { name: item.name },
+                                        )}
                                     >
                                         <Pencil />
                                     </Button>
@@ -99,7 +106,10 @@ export function PromptList({
                                         variant="ghost"
                                         size="icon-compact"
                                         onClick={() => onDelete(item.id)}
-                                        aria-label={`Delete ${item.name}`}
+                                        aria-label={t(
+                                            "transcription.promptList.deleteAria",
+                                            { name: item.name },
+                                        )}
                                     >
                                         <Trash2 />
                                     </Button>

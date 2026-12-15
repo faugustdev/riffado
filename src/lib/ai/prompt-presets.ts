@@ -1,3 +1,8 @@
+import {
+    type MessageKey,
+    translateMessage,
+    type UiLocale,
+} from "@/lib/i18n/messages";
 import type {
     CustomPrompt,
     PromptConfiguration,
@@ -8,8 +13,12 @@ export type { CustomPrompt, PromptConfiguration, PromptPreset };
 
 export interface PromptConfig {
     id: PromptPreset;
+    /** English data. */
     name: string;
     description: string;
+    /** Dictionary keys for `name` / `description` in the UI locale. */
+    nameKey: MessageKey;
+    descriptionKey: MessageKey;
     prompt: string;
 }
 
@@ -18,6 +27,8 @@ export const PROMPT_PRESETS: Record<PromptPreset, PromptConfig> = {
         id: "default",
         name: "Default",
         description: "General purpose title generation for any recording type",
+        nameKey: "transcription.titlePreset.default.name",
+        descriptionKey: "transcription.titlePreset.default.description",
         prompt: `You are a title generator for audio recordings. Generate a concise, descriptive title based on the transcription provided.
 
 RULES (MUST FOLLOW):
@@ -55,6 +66,8 @@ Generate the title now:`,
         name: "Meetings",
         description:
             "Optimized for business meetings, standups, and team discussions",
+        nameKey: "transcription.titlePreset.meetings.name",
+        descriptionKey: "transcription.titlePreset.meetings.description",
         prompt: `You are a title generator for business meeting recordings. Generate a concise, descriptive title that captures the meeting's purpose and key topic.
 
 RULES (MUST FOLLOW):
@@ -92,6 +105,8 @@ Generate the title now:`,
         name: "Lectures",
         description:
             "Designed for educational content, courses, and presentations",
+        nameKey: "transcription.titlePreset.lectures.name",
+        descriptionKey: "transcription.titlePreset.lectures.description",
         prompt: `You are a title generator for lecture and educational recording transcriptions. Generate a concise, descriptive title that captures the main subject or topic covered.
 
 RULES (MUST FOLLOW):
@@ -128,6 +143,8 @@ Generate the title now:`,
         id: "phone-calls",
         name: "Phone Calls",
         description: "Tailored for phone conversations and interviews",
+        nameKey: "transcription.titlePreset.phoneCalls.name",
+        descriptionKey: "transcription.titlePreset.phoneCalls.description",
         prompt: `You are a title generator for phone call and interview recordings. Generate a concise, descriptive title that captures the purpose and main topic of the conversation.
 
 RULES (MUST FOLLOW):
@@ -164,6 +181,8 @@ Generate the title now:`,
         id: "audio-blog",
         name: "Casual Audio Blog",
         description: "Perfect for personal notes, vlogs, and casual recordings",
+        nameKey: "transcription.titlePreset.audioBlog.name",
+        descriptionKey: "transcription.titlePreset.audioBlog.description",
         prompt: `You are a title generator for casual audio blog and personal recording transcriptions. Generate a concise, engaging title that captures the main thought or topic.
 
 RULES (MUST FOLLOW):
@@ -201,6 +220,8 @@ Generate the title now:`,
         name: "Idea Stormer",
         description:
             "Optimized for brainstorming sessions and creative thinking",
+        nameKey: "transcription.titlePreset.ideaStormer.name",
+        descriptionKey: "transcription.titlePreset.ideaStormer.description",
         prompt: `You are a title generator for brainstorming and idea generation recordings. Generate a concise, descriptive title that captures the main problem, challenge, or creative direction being explored.
 
 RULES (MUST FOLLOW):
@@ -246,7 +267,26 @@ export function getDefaultPromptConfig(): PromptConfiguration {
     };
 }
 
-export function getAllPrompts(config: PromptConfiguration): Array<{
+/** A built-in title preset's name in the UI locale. */
+export function titlePresetName(
+    id: PromptPreset,
+    locale: UiLocale = "en",
+): string {
+    return translateMessage(locale, PROMPT_PRESETS[id].nameKey);
+}
+
+/** A built-in title preset's description in the UI locale. */
+export function titlePresetDescription(
+    id: PromptPreset,
+    locale: UiLocale = "en",
+): string {
+    return translateMessage(locale, PROMPT_PRESETS[id].descriptionKey);
+}
+
+export function getAllPrompts(
+    config: PromptConfiguration,
+    locale: UiLocale = "en",
+): Array<{
     id: string;
     name: string;
     description: string;
@@ -255,8 +295,8 @@ export function getAllPrompts(config: PromptConfiguration): Array<{
 }> {
     const presets = Object.values(PROMPT_PRESETS).map((p) => ({
         id: p.id,
-        name: p.name,
-        description: p.description,
+        name: titlePresetName(p.id, locale),
+        description: titlePresetDescription(p.id, locale),
         prompt: p.prompt,
         isPreset: true,
     }));
@@ -264,7 +304,10 @@ export function getAllPrompts(config: PromptConfiguration): Array<{
     const customs = config.customPrompts.map((p) => ({
         id: p.id,
         name: p.name,
-        description: "Custom prompt",
+        description: translateMessage(
+            locale,
+            "transcription.promptDialog.customDescription",
+        ),
         prompt: p.prompt,
         isPreset: false,
     }));

@@ -3,6 +3,8 @@
 import { nanoid } from "nanoid";
 import { useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useI18n } from "@/components/i18n-provider";
+import { languageName } from "@/components/recording/format";
 import { summaryProviderStateFor } from "@/components/recording/summary-provider";
 import { PromptList } from "@/components/settings/prompt-list";
 import { SettingsGroup } from "@/components/settings/section-header";
@@ -34,8 +36,12 @@ import {
     AI_OUTPUT_LANGUAGES,
     type CustomSummaryPrompt,
     SUMMARY_PRESETS,
+    type SummaryPreset,
     type SummaryPromptConfiguration,
+    summaryPresetDescription,
+    summaryPresetName,
 } from "@/lib/ai/summary-presets";
+import { translateMessage, type UiLocale } from "@/lib/i18n/messages";
 import { toast } from "@/lib/toast";
 
 type EditingPrompt = {
@@ -48,6 +54,32 @@ type EditingPrompt = {
 // "use the user's default prompt". The DB stores this as NULL.
 const AUTO_PRESET_DEFAULT = "__default__";
 
+/** "Auto (match transcript)" for `auto` (or an unknown code), else the language name in the UI locale. */
+function outputLanguageLabel(code: string, locale: UiLocale): string {
+    if (code === "auto" || !AI_OUTPUT_LANGUAGES.some((l) => l.code === code)) {
+        return translateMessage(
+            locale,
+            "transcription.summary.outputLanguageAuto",
+        );
+    }
+    return languageName(code, locale);
+}
+
+/** A summary prompt id as the selects show it: preset name, custom name, or the default preset. */
+function promptLabel(
+    id: string,
+    customPrompts: CustomSummaryPrompt[],
+    locale: UiLocale,
+): string {
+    if (id in SUMMARY_PRESETS) {
+        return summaryPresetName(id as SummaryPreset, locale);
+    }
+    return (
+        customPrompts.find((p) => p.id === id)?.name ||
+        summaryPresetName("general", locale)
+    );
+}
+
 /**
  * Summary defaults and the user's summary prompts. Automatic summaries
  * are hidden until a provider that can write summaries exists.
@@ -58,6 +90,7 @@ export function SummarySection({
     /** The shared provider list; null while loading (treated as ready). */
     providers: Provider[] | null;
 }) {
+    const { t, locale } = useI18n();
     const confirm = useConfirm();
     const { isLoadingSettings, isSavingSettings, setIsLoadingSettings } =
         useSettings();
@@ -156,7 +189,7 @@ export function SummarySection({
             // restoring `previous` here would resurrect an outdated value.
             if (promptAbortRef.current !== ctrl) return;
             setSelectedPrompt(previous);
-            toast.error("Failed to save settings. Changes reverted.");
+            toast.error(t("settings.display.saveError"));
         }
     };
 
@@ -185,22 +218,21 @@ export function SummarySection({
                 selectedPrompt,
                 customPrompts: updatedPrompts,
             });
-            toast.success("Prompt saved");
+            toast.success(t("transcription.summaryPrompts.promptSaved"));
         } catch {
             // Roll back the optimistic update -- otherwise a later save
             // (e.g. a preset change) would echo this rejected mutation
             // back to the server as if it had succeeded.
             setCustomPrompts(previousPrompts);
-            toast.error("Failed to save prompt. Changes reverted.");
+            toast.error(t("transcription.summaryPrompts.saveFailed"));
         }
     };
 
     const handleDeleteCustomPrompt = (id: string) => {
         void confirm({
-            title: "Delete this custom prompt?",
-            description:
-                "Recordings already summarized with this prompt keep their existing summaries, but you won't be able to apply it again.",
-            confirmLabel: "Delete",
+            title: t("transcription.promptDialog.deleteTitle"),
+            description: t("transcription.promptDialog.deleteBody"),
+            confirmLabel: t("transcription.promptDialog.deleteConfirm"),
             destructive: true,
             onConfirm: async () => {
                 const previousPrompts = customPrompts;
@@ -219,7 +251,7 @@ export function SummarySection({
                     // Roll back both -- same reasoning as the save path above.
                     setCustomPrompts(previousPrompts);
                     setSelectedPrompt(previousSelectedPrompt);
-                    toast.error("Failed to delete prompt. Changes reverted.");
+                    toast.error(t("transcription.summaryPrompts.deleteFailed"));
                 }
             },
         });
@@ -249,7 +281,7 @@ export function SummarySection({
         } catch {
             if (languageAbortRef.current !== ctrl) return;
             setOutputLanguage(previous);
-            toast.error("Failed to save settings. Changes reverted.");
+            toast.error(t("settings.display.saveError"));
         }
     };
 
@@ -272,7 +304,7 @@ export function SummarySection({
         } catch {
             if (autoSummarizeAbortRef.current !== ctrl) return;
             setAutoSummarize(previous);
-            toast.error("Failed to save settings. Changes reverted.");
+            toast.error(t("settings.display.saveError"));
         }
     };
 
@@ -296,7 +328,7 @@ export function SummarySection({
         } catch {
             if (autoPresetAbortRef.current !== ctrl) return;
             setAutoSummarizePreset(previous);
-            toast.error("Failed to save settings. Changes reverted.");
+            toast.error(t("settings.display.saveError"));
         }
     };
 
@@ -308,26 +340,28 @@ export function SummarySection({
         ? viewingPreset.prompt
         : viewingCustom?.prompt || "";
     const viewingName = viewingPreset
-        ? viewingPreset.name
-        : viewingCustom?.name || "Prompt";
+        ? summaryPresetName(viewingPreset.id, locale)
+        : viewingCustom?.name || t("transcription.promptDialog.prompt");
     const viewingDescription = viewingPreset
-        ? viewingPreset.description
-        : "Custom prompt";
+        ? summaryPresetDescription(viewingPreset.id, locale)
+        : t("transcription.promptDialog.customDescription");
     const autoPresetValue = autoSummarizePreset ?? AUTO_PRESET_DEFAULT;
     const canSummarize = summaryProviderStateFor(providers) !== "missing";
 
     return (
         <SettingsGroup
-            title="Summaries"
-            description="How summaries are written, and when"
+            title={t("transcription.summary.title")}
+            description={t("transcription.summary.description")}
         >
             {isLoadingSettings ? (
                 <SettingsRowsSkeleton rows={3} />
             ) : (
                 <SettingsRows>
                     <SettingsRow
-                        label="Summary style"
-                        description="Your default. You can pick another for each recording"
+                        label={t("transcription.summary.styleLabel")}
+                        description={t(
+                            "transcription.summary.styleDescription",
+                        )}
                         controlId="summary-preset"
                         control={
                             <Select
@@ -337,13 +371,11 @@ export function SummarySection({
                             >
                                 <SettingsSelectTrigger id="summary-preset">
                                     <SelectValue>
-                                        {SUMMARY_PRESETS[
-                                            selectedPrompt as keyof typeof SUMMARY_PRESETS
-                                        ]?.name ||
-                                            customPrompts.find(
-                                                (p) => p.id === selectedPrompt,
-                                            )?.name ||
-                                            "General Summary"}
+                                        {promptLabel(
+                                            selectedPrompt,
+                                            customPrompts,
+                                            locale,
+                                        )}
                                     </SelectValue>
                                 </SettingsSelectTrigger>
                                 <SelectContent align="end">
@@ -354,9 +386,17 @@ export function SummarySection({
                                                 value={preset.id}
                                             >
                                                 <div>
-                                                    <div>{preset.name}</div>
+                                                    <div>
+                                                        {summaryPresetName(
+                                                            preset.id,
+                                                            locale,
+                                                        )}
+                                                    </div>
                                                     <div className="text-xs text-muted-foreground">
-                                                        {preset.description}
+                                                        {summaryPresetDescription(
+                                                            preset.id,
+                                                            locale,
+                                                        )}
                                                     </div>
                                                 </div>
                                             </SelectItem>
@@ -370,7 +410,9 @@ export function SummarySection({
                                             <div>
                                                 <div>{prompt.name}</div>
                                                 <div className="text-xs text-muted-foreground">
-                                                    Custom prompt
+                                                    {t(
+                                                        "transcription.promptDialog.customDescription",
+                                                    )}
                                                 </div>
                                             </div>
                                         </SelectItem>
@@ -380,8 +422,10 @@ export function SummarySection({
                         }
                     />
                     <SettingsRow
-                        label="Output language"
-                        description="For summaries and titles. Auto matches the transcript"
+                        label={t("transcription.summary.outputLanguageLabel")}
+                        description={t(
+                            "transcription.summary.outputLanguageDescription",
+                        )}
                         controlId="ai-output-language"
                         control={
                             <Select
@@ -391,9 +435,10 @@ export function SummarySection({
                             >
                                 <SettingsSelectTrigger id="ai-output-language">
                                     <SelectValue>
-                                        {AI_OUTPUT_LANGUAGES.find(
-                                            (l) => l.code === outputLanguage,
-                                        )?.label ?? "Auto (match transcript)"}
+                                        {outputLanguageLabel(
+                                            outputLanguage,
+                                            locale,
+                                        )}
                                     </SelectValue>
                                 </SettingsSelectTrigger>
                                 <SelectContent align="end">
@@ -402,7 +447,10 @@ export function SummarySection({
                                             key={lang.code}
                                             value={lang.code}
                                         >
-                                            {lang.label}
+                                            {outputLanguageLabel(
+                                                lang.code,
+                                                locale,
+                                            )}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>
@@ -412,8 +460,10 @@ export function SummarySection({
                     {canSummarize ? (
                         <ToggleRow
                             id="auto-summarize"
-                            label="Summarize after transcription"
-                            description="Runs after every transcription, including re-transcribing. Each summary is one more call to your provider"
+                            label={t("transcription.summary.autoLabel")}
+                            description={t(
+                                "transcription.summary.autoDescription",
+                            )}
                             checked={autoSummarize}
                             onCheckedChange={handleAutoSummarizeChange}
                             disabled={isSavingSettings}
@@ -421,8 +471,10 @@ export function SummarySection({
                     ) : null}
                     {canSummarize && autoSummarize && (
                         <SettingsRow
-                            label="Style for automatic summaries"
-                            description="Lets them differ from your default, e.g. Action Items for meetings"
+                            label={t("transcription.summary.autoStyleLabel")}
+                            description={t(
+                                "transcription.summary.autoStyleDescription",
+                            )}
                             controlId="auto-summarize-preset"
                             control={
                                 <Select
@@ -433,19 +485,32 @@ export function SummarySection({
                                     <SettingsSelectTrigger id="auto-summarize-preset">
                                         <SelectValue>
                                             {autoPresetValue ===
-                                            AUTO_PRESET_DEFAULT
-                                                ? "Same as default"
-                                                : SUMMARY_PRESETS[
-                                                      autoPresetValue as keyof typeof SUMMARY_PRESETS
-                                                  ]?.name || "Same as default"}
+                                                AUTO_PRESET_DEFAULT ||
+                                            !(
+                                                autoPresetValue in
+                                                SUMMARY_PRESETS
+                                            )
+                                                ? t(
+                                                      "transcription.summary.sameAsDefault",
+                                                  )
+                                                : summaryPresetName(
+                                                      autoPresetValue as SummaryPreset,
+                                                      locale,
+                                                  )}
                                         </SelectValue>
                                     </SettingsSelectTrigger>
                                     <SelectContent align="end">
                                         <SelectItem value={AUTO_PRESET_DEFAULT}>
                                             <div>
-                                                <div>Same as default</div>
+                                                <div>
+                                                    {t(
+                                                        "transcription.summary.sameAsDefault",
+                                                    )}
+                                                </div>
                                                 <div className="text-xs text-muted-foreground">
-                                                    Uses the summary style above
+                                                    {t(
+                                                        "transcription.summary.sameAsDefaultDescription",
+                                                    )}
                                                 </div>
                                             </div>
                                         </SelectItem>
@@ -456,9 +521,17 @@ export function SummarySection({
                                                     value={preset.id}
                                                 >
                                                     <div>
-                                                        <div>{preset.name}</div>
+                                                        <div>
+                                                            {summaryPresetName(
+                                                                preset.id,
+                                                                locale,
+                                                            )}
+                                                        </div>
                                                         <div className="text-xs text-muted-foreground">
-                                                            {preset.description}
+                                                            {summaryPresetDescription(
+                                                                preset.id,
+                                                                locale,
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </SelectItem>
@@ -473,20 +546,20 @@ export function SummarySection({
             )}
             {canSummarize ? null : (
                 <p className="text-ui text-subtle">
-                    Automatic summaries appear once you{" "}
+                    {t("transcription.summary.appearOnceYou")}{" "}
                     <a
                         href="#providers"
                         className="font-medium text-strong underline-offset-4 hover:underline"
                     >
-                        add a provider
+                        {t("transcription.provider.add")}
                     </a>
                 </p>
             )}
 
             <PromptList
-                title="Your summary prompts"
-                emptyText="None yet. Write one when the built-in styles don't fit"
-                addLabel="New prompt"
+                title={t("transcription.summaryPrompts.yoursTitle")}
+                emptyText={t("transcription.summaryPrompts.empty")}
+                addLabel={t("transcription.promptList.newPrompt")}
                 onAdd={() => setEditingCustomPrompt({ name: "", prompt: "" })}
                 items={customPrompts.map((prompt) => ({
                     id: prompt.id,
@@ -538,16 +611,17 @@ export function SummarySection({
                     <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
                         <DialogTitle>
                             {editingCustomPrompt.id
-                                ? "Edit Custom Prompt"
-                                : "Create Custom Prompt"}
+                                ? t("transcription.promptDialog.editTitle")
+                                : t("transcription.promptDialog.createTitle")}
                         </DialogTitle>
                         <DialogDescription>
-                            Create a custom prompt for summary generation. Use{" "}
+                            {t("transcription.summaryPrompts.dialogUse")}{" "}
                             <code className="px-1 py-0.5 bg-muted rounded">
                                 {"{transcription}"}
                             </code>{" "}
-                            as a placeholder for the transcription text. The
-                            model must respond with a JSON object containing{" "}
+                            {t(
+                                "transcription.summaryPrompts.dialogAsPlaceholder",
+                            )}{" "}
                             <code className="px-1 py-0.5 bg-muted rounded">
                                 summary
                             </code>
@@ -555,16 +629,16 @@ export function SummarySection({
                             <code className="px-1 py-0.5 bg-muted rounded">
                                 keyPoints
                             </code>
-                            , and{" "}
+                            {t("transcription.summaryPrompts.dialogAnd")}{" "}
                             <code className="px-1 py-0.5 bg-muted rounded">
                                 actionItems
                             </code>{" "}
-                            fields.
+                            {t("transcription.summaryPrompts.dialogFields")}
                         </DialogDescription>
                         <div className="space-y-4 mt-4">
                             <div className="space-y-2">
                                 <Label htmlFor="custom-summary-prompt-name">
-                                    Name
+                                    {t("transcription.promptDialog.name")}
                                 </Label>
                                 <Input
                                     id="custom-summary-prompt-name"
@@ -579,12 +653,14 @@ export function SummarySection({
                                                 : prev,
                                         )
                                     }
-                                    placeholder="My Custom Prompt"
+                                    placeholder={t(
+                                        "transcription.promptDialog.namePlaceholder",
+                                    )}
                                 />
                             </div>
                             <div className="space-y-2">
                                 <Label htmlFor="custom-summary-prompt-text">
-                                    Prompt
+                                    {t("transcription.promptDialog.prompt")}
                                 </Label>
                                 <textarea
                                     id="custom-summary-prompt-text"
@@ -619,13 +695,15 @@ Transcription:
                                         "{transcription}",
                                     ) && (
                                         <p className="text-xs text-amber-600 dark:text-amber-500">
-                                            This prompt doesn&apos;t include{" "}
+                                            {t(
+                                                "transcription.summaryPrompts.missingPlaceholderLead",
+                                            )}{" "}
                                             <code className="px-1 py-0.5 bg-muted rounded">
                                                 {"{transcription}"}
                                             </code>{" "}
-                                            -- the transcript won&apos;t be
-                                            inserted, and the model will only
-                                            see this literal text.
+                                            {t(
+                                                "transcription.summaryPrompts.missingPlaceholderTail",
+                                            )}
                                         </p>
                                     )}
                             </div>
@@ -634,7 +712,7 @@ Transcription:
                                     variant="outline"
                                     onClick={() => setEditingCustomPrompt(null)}
                                 >
-                                    Cancel
+                                    {t("transcription.promptDialog.cancel")}
                                 </Button>
                                 <Button
                                     onClick={() => {
@@ -643,7 +721,9 @@ Transcription:
                                             !editingCustomPrompt.prompt
                                         ) {
                                             toast.error(
-                                                "Name and prompt are required",
+                                                t(
+                                                    "transcription.promptDialog.namePromptRequired",
+                                                ),
                                             );
                                             return;
                                         }
@@ -656,7 +736,11 @@ Transcription:
                                         !editingCustomPrompt.prompt
                                     }
                                 >
-                                    {editingCustomPrompt.id ? "Save" : "Create"}
+                                    {editingCustomPrompt.id
+                                        ? t("transcription.promptDialog.save")
+                                        : t(
+                                              "transcription.promptDialog.create",
+                                          )}
                                 </Button>
                             </div>
                         </div>

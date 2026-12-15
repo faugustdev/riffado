@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import {
     type SummaryPrompts,
     useSummaryPrompts,
 } from "@/hooks/use-summary-prompts";
 import {
     getSummaryPromptLabel,
+    isBuiltInSummaryPrompt,
     MIND_MAP_PROMPT_ID,
 } from "@/lib/ai/summary-presets";
+import type { UiLocale } from "@/lib/i18n/messages";
 import {
     addSummarizingId,
     bumpContentGeneration,
@@ -65,6 +68,7 @@ export interface SummaryData {
 function normalizeNotesFromPayload(
     data: Partial<SummaryData>,
     fallbackPromptId = "general",
+    locale: UiLocale = "en",
 ): SummaryNote[] {
     if (Array.isArray(data.notes) && data.notes.length > 0) {
         return data.notes
@@ -72,7 +76,9 @@ function normalizeNotesFromPayload(
             .map((n) => ({
                 id: n.id || n.promptId || fallbackPromptId,
                 promptId: n.promptId || fallbackPromptId,
-                title: n.title || getSummaryPromptLabel(n.promptId),
+                title:
+                    n.title ||
+                    getSummaryPromptLabel(n.promptId, undefined, locale),
                 summary: n.summary,
                 keyPoints: Array.isArray(n.keyPoints) ? n.keyPoints : [],
                 actionItems: Array.isArray(n.actionItems) ? n.actionItems : [],
@@ -89,7 +95,9 @@ function normalizeNotesFromPayload(
             {
                 id: data.id || promptId,
                 promptId,
-                title: data.title || getSummaryPromptLabel(promptId),
+                title:
+                    data.title ||
+                    getSummaryPromptLabel(promptId, undefined, locale),
                 summary: data.summary,
                 keyPoints: Array.isArray(data.keyPoints) ? data.keyPoints : [],
                 actionItems: Array.isArray(data.actionItems)
@@ -101,6 +109,17 @@ function normalizeNotesFromPayload(
         ];
     }
     return [];
+}
+
+/**
+ * A note as shown: ids Riffado names itself (presets, mind map, Plaud
+ * import) get their label in the UI locale, since the server stores the
+ * English name as the title. Custom prompts keep their user-written name.
+ */
+function displayNote(note: SummaryNote, locale: UiLocale): SummaryNote {
+    if (!isBuiltInSummaryPrompt(note.promptId)) return note;
+    const title = getSummaryPromptLabel(note.promptId, undefined, locale);
+    return title === note.title ? note : { ...note, title };
 }
 
 /** Why the last summary request for the current recording failed. */
@@ -153,9 +172,12 @@ export function useTranscriptionSummary({
     prompts,
     onSummaryChange,
 }: UseTranscriptionSummaryOptions) {
+    const { t, locale } = useI18n();
     const [allNotes, setAllNotes] = useState<SummaryNote[]>([]);
     const [activeNoteKey, setActiveNoteKey] = useState<string | null>(null);
-    const notes = allNotes.filter((n) => n.promptId !== MIND_MAP_PROMPT_ID);
+    const notes = allNotes
+        .filter((n) => n.promptId !== MIND_MAP_PROMPT_ID)
+        .map((n) => displayNote(n, locale));
     const mindMapNote =
         allNotes.find((n) => n.promptId === MIND_MAP_PROMPT_ID) ?? null;
     const activeNote =
@@ -224,6 +246,9 @@ export function useTranscriptionSummary({
     // bump it imperatively (e.g. right after a re-transcribe finishes,
     // before the new text has propagated through props).
     const [summaryFetchKey, setSummaryFetchKey] = useState(0);
+    // Read inside the fetch below without making the locale a re-fetch trigger.
+    const localeRef = useRef(locale);
+    localeRef.current = locale;
 
     const recordingIdRef = useRef(recordingId);
     const fetchGenerationRef = useRef(0);
@@ -293,7 +318,11 @@ export function useTranscriptionSummary({
             })
             .then((data) => {
                 if (!isCurrent()) return;
-                const parsedNotes = normalizeNotesFromPayload(data);
+                const parsedNotes = normalizeNotesFromPayload(
+                    data,
+                    "general",
+                    localeRef.current,
+                );
                 const overviewNotes = parsedNotes.filter(
                     (n) => n.promptId !== MIND_MAP_PROMPT_ID,
                 );
@@ -387,7 +416,11 @@ export function useTranscriptionSummary({
                             title:
                                 data.title ||
                                 promptOption?.name ||
-                                getSummaryPromptLabel(generatedPromptId),
+                                getSummaryPromptLabel(
+                                    generatedPromptId,
+                                    undefined,
+                                    locale,
+                                ),
                             summary: data.summary ?? "",
                             keyPoints: Array.isArray(data.keyPoints)
                                 ? data.keyPoints
@@ -414,14 +447,12 @@ export function useTranscriptionSummary({
                             setActiveNoteKey(generatedNote.promptId);
                         }
                         if (data.promptFallback) {
-                            toast.warning(
-                                "That summary style no longer exists, so your default style was used",
-                            );
+                            toast.warning(t("player.summary.styleFallback"));
                         } else {
                             toast.success(
                                 isMindMap
-                                    ? "Mind map generated"
-                                    : "Summary generated",
+                                    ? t("player.summary.mindMapGenerated")
+                                    : t("player.summary.generated"),
                             );
                         }
                     }
@@ -492,7 +523,7 @@ export function useTranscriptionSummary({
                                     code: event.code || "UNKNOWN_ERROR",
                                     message:
                                         event.message ||
-                                        "Summary generation failed",
+                                        t("player.summary.generationFailed"),
                                 };
                             }
                         });
@@ -506,7 +537,7 @@ export function useTranscriptionSummary({
                         } else {
                             applyFailure(
                                 "UPSTREAM_BAD_RESPONSE",
-                                "The summary stream ended unexpectedly. Please try again.",
+                                t("player.summary.streamEnded"),
                             );
                         }
                     } else {
@@ -519,7 +550,7 @@ export function useTranscriptionSummary({
                         typeof error.code === "string"
                             ? error.code
                             : "UNKNOWN_ERROR",
-                        error.error || "Summary generation failed",
+                        error.error || t("player.summary.generationFailed"),
                     );
                 }
             } catch {
@@ -527,12 +558,12 @@ export function useTranscriptionSummary({
                     setErrorState({
                         recordingId: targetId,
                         code: "NETWORK_ERROR",
-                        message: "Couldn't reach the server.",
+                        message: t("player.summary.network"),
                     });
                     toast.error(
                         isMindMap
-                            ? "Failed to generate mind map"
-                            : "Failed to generate summary",
+                            ? t("player.summary.mindMapGenerateFailed")
+                            : t("player.summary.generateFailed"),
                     );
                 }
             } finally {
@@ -555,7 +586,14 @@ export function useTranscriptionSummary({
                 });
             }
         },
-        [recordingId, summaryPreset, setSummaryPreset, summaryPromptOptions],
+        [
+            recordingId,
+            summaryPreset,
+            setSummaryPreset,
+            summaryPromptOptions,
+            t,
+            locale,
+        ],
     );
 
     const deleteNotes = useCallback(
@@ -612,28 +650,28 @@ export function useTranscriptionSummary({
                     if (deleteIsCurrent()) {
                         toast.success(
                             targetNote?.promptId === MIND_MAP_PROMPT_ID
-                                ? "Mind map deleted"
+                                ? t("player.summary.mindMapDeleted")
                                 : isSingleNote
-                                  ? "Note deleted"
-                                  : "Summary deleted",
+                                  ? t("player.summary.noteDeleted")
+                                  : t("player.summary.deleted"),
                         );
                     }
                 } else {
                     if (deleteIsCurrent()) {
                         setAllNotes(previousNotes);
                         setActiveNoteKey(previousActive);
-                        toast.error("Failed to delete summary");
+                        toast.error(t("player.summary.deleteFailed"));
                     }
                 }
             } catch {
                 if (deleteIsCurrent()) {
                     setAllNotes(previousNotes);
                     setActiveNoteKey(previousActive);
-                    toast.error("Failed to delete summary");
+                    toast.error(t("player.summary.deleteFailed"));
                 }
             }
         },
-        [recordingId, allNotes, activeNoteKey],
+        [recordingId, allNotes, activeNoteKey, t],
     );
 
     const handleDeleteSummary = useCallback(() => deleteNotes(), [deleteNotes]);

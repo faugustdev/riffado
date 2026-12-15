@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import {
     getAllSummaryPrompts,
     getDefaultSummaryPromptConfig,
     type SummaryPromptConfiguration,
 } from "@/lib/ai/summary-presets";
+import type { UiLocale } from "@/lib/i18n/messages";
 
 export interface SummaryPromptOption {
     id: string;
@@ -23,8 +25,11 @@ export interface SummaryPrompts {
     select: (id: string) => void;
 }
 
-function toOptions(config: SummaryPromptConfiguration): SummaryPromptOption[] {
-    return getAllSummaryPrompts(config).map((p) => ({
+function toOptions(
+    config: SummaryPromptConfiguration,
+    locale: UiLocale,
+): SummaryPromptOption[] {
+    return getAllSummaryPrompts(config, locale).map((p) => ({
         id: p.id,
         name: p.name,
         isPreset: p.isPreset,
@@ -35,20 +40,23 @@ function toOptions(config: SummaryPromptConfiguration): SummaryPromptOption[] {
  * Loads the user's saved default prompt and custom prompts once
  * (`/api/settings/user`). Pass `enabled: false` when a parent already
  * owns a `SummaryPrompts` and this instance only exists to satisfy the
- * rules of hooks.
+ * rules of hooks. Preset names follow the UI locale.
  */
 export function useSummaryPrompts({
     enabled = true,
 }: {
     enabled?: boolean;
 } = {}): SummaryPrompts {
+    const { locale } = useI18n();
     const [selectedId, setSelectedId] = useState("general");
-    const [options, setOptions] = useState<SummaryPromptOption[]>(() =>
-        toOptions(getDefaultSummaryPromptConfig()),
+    const [config, setConfig] = useState<SummaryPromptConfiguration>(
+        getDefaultSummaryPromptConfig,
     );
     // Set the moment the user makes an explicit choice, so a settings
     // fetch that resolves afterwards can't revert it to the saved default.
     const userSelectedRef = useRef(false);
+
+    const options = useMemo(() => toOptions(config, locale), [config, locale]);
 
     const select = useCallback((id: string) => {
         userSelectedRef.current = true;
@@ -61,15 +69,15 @@ export function useSummaryPrompts({
         fetch("/api/settings/user", { signal: controller.signal })
             .then((res) => (res.ok ? res.json() : null))
             .then((data) => {
-                const config = data?.summaryPrompt as
+                const next = data?.summaryPrompt as
                     | SummaryPromptConfiguration
                     | null
                     | undefined;
-                if (!config) return;
-                if (config.selectedPrompt && !userSelectedRef.current) {
-                    setSelectedId(config.selectedPrompt);
+                if (!next) return;
+                if (next.selectedPrompt && !userSelectedRef.current) {
+                    setSelectedId(next.selectedPrompt);
                 }
-                setOptions(toOptions(config));
+                setConfig(next);
             })
             .catch(() => {});
         return () => controller.abort();
